@@ -57,10 +57,7 @@ Singleton {
         }
 
         function toggleNightmode() {
-            if (Nightmode.isNightmodeOn)
-                Nightmode.turnOff();
-            else
-                Nightmode.turnOn();
+            Nightmode.toggle();
         }
 
         function updateBrightness() {
