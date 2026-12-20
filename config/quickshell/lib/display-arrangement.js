@@ -8,7 +8,7 @@ function geometry(monitors) {
     if (!Array.isArray(monitors) || !monitors.length) throw new Error('No active displays are available.');
     const names = new Set();
     return monitors.map(m => {
-        if (!m || typeof m.name !== 'string' || !/^[A-Za-z0-9_.-]+$/.test(m.name) || names.has(m.name)
+        if (!m || typeof m.name !== 'string' || !/^[A-Za-z0-9_.:-]+$/.test(m.name) || names.has(m.name)
             || !Number.isFinite(m.width) || m.width <= 0 || !Number.isFinite(m.height) || m.height <= 0
             || !Number.isFinite(m.scale) || m.scale <= 0 || !Number.isInteger(m.transform) || m.transform < 0 || m.transform > 7
             || !Number.isInteger(m.x) || !Number.isInteger(m.y) || m.disabled || (m.mirrorOf && m.mirrorOf !== 'none')) {
@@ -172,10 +172,8 @@ class Controller {
                     throw new Error(`Display ${monitor.name} no longer matches the original identity/geometry.`);
                 }
                 const recognized = states.some(state => state.some(m => same(m, monitor)));
-                // Numeric baseline readback is an accepted rule assumption, not rule identity proof.
-                const baseline = generation !== pending.before.proof.generation && monitor.y === 0
-                    && monitor.x === (monitor.name === 'eDP-1' ? 0 : 1920);
-                if (!recognized && !baseline) throw new Error(`Ambiguous position for ${monitor.name}; no recovery moves were sent.`);
+                const reloaded = generation !== pending.before.proof.generation;
+                if (!recognized && !reloaded) throw new Error(`Ambiguous position for ${monitor.name}; no recovery moves were sent.`);
             }
             const target = positions(current.monitors, original.filter(m => current.monitors.some(a => a.name === m.name)));
             const plan = movementPlan(current.monitors, target);
@@ -290,23 +288,21 @@ class Controller {
         try {
             // A confirmed layout may already be active when only the daemon restarts.
             const saved = await this.store.read();
-            await this.adapter.prepareReplay(raw => {
-                const monitors = geometry(raw);
-                const confirmed = saved && same(this.savedTarget(saved, monitors), monitors);
-                const baseline = monitors.every(m => m.y === 0 && m.x === (m.name === 'eDP-1' ? 0 : 1920));
-                return confirmed || baseline;
-            });
+            await this.adapter.prepareReplay(raw => geometry(raw).length > 0);
             this.adapter.guard(generation);
             const before = await this.snapshot();
             this.adapter.guard(generation);
-            const confirmed = saved && same(this.savedTarget(saved, before.monitors), before.monitors);
-            const baseline = before.monitors.every(m => m.y === 0 && m.x === (m.name === 'eDP-1' ? 0 : 1920));
-            if (!confirmed && !baseline) throw new Error('Display geometry changed after startup/reload sampling.');
+            if (before.monitors.length < 2 || !saved) return;
+            if (saved.version !== 1 || !same(saved.topology, topology(before.monitors))
+                || !Array.isArray(saved.positions) || saved.positions.length !== before.monitors.length) {
+                // Connected topology does not match the saved multi-monitor layout; stay idle and preserve saved state.
+                return;
+            }
             await this.replaySaved(before, saved);
         } catch (error) {
             this.recoveryGeneration = this.synchronizedEpoch;
             this.recovery = this.pending ? this.recovery
-                : `Display replay stopped: ${error.message} No automatic migration was performed. Resolve the configuration and reload Hyprland, or restore event observation.`;
+                : `Display replay stopped: ${error.message}`;
         }
     }
     async execute(action, data) {
@@ -329,6 +325,10 @@ class Controller {
                 this.pending.recovering = true;
                 if (this.clock() >= (this.pending.retryAt || 0)) await this.recoverLimited();
             }
+        }
+        if (this.adapter.limited && this.recovery && !this.pending && (action === 'snapshot' || action === 'replay')) {
+            this.synchronizedEpoch = '';
+            this.recovery = '';
         }
         await this.synchronizeLimited();
         if (previousToken && !this.pending && (action === 'confirm' || action === 'revert')) {

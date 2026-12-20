@@ -29,6 +29,7 @@ ColumnLayout {
     readonly property var selected: draft.find(m => m.name === selectedName) || null
     readonly property string invalid: Geometry.validation(draft)
     readonly property bool editing: !controller.busy && controller.phase === "idle"
+    readonly property bool canRefresh: !controller.busy && controller.available !== false && controller.phase !== "confirming"
     readonly property bool changed: !Geometry.matches(draft, live)
     readonly property bool supported: live.length === (monitorsInfo || []).length
         && !(monitorsInfo || []).some(m => m.disabled || (m.mirrorOf && m.mirrorOf !== "none"))
@@ -37,9 +38,11 @@ ColumnLayout {
         && coordinateX.acceptableInput && coordinateY.acceptableInput
     readonly property var viewBounds: dragBounds || Geometry.bounds(draft)
     readonly property real baseCanvasHeight: Styling.fontSize.md * 16
+    readonly property real canvasInset: Styling.spacing.lg
+    readonly property real canvasHeight: Math.round(Math.max(baseCanvasHeight, Math.min(baseCanvasHeight * 2, baseCanvasHeight * (viewBounds.height / Math.max(1, Geometry.bounds(live).height)))))
     readonly property real factor: Math.max(0.001, Math.min(
-        (width - canvas.inset * 2) / Math.max(1, Geometry.bounds(live).width),
-        (baseCanvasHeight - canvas.inset * 2) / Math.max(1, Geometry.bounds(live).height)))
+        (width - canvasInset * 2) / Math.max(1, Geometry.bounds(live).width),
+        (baseCanvasHeight - canvasInset * 2) / Math.max(1, Geometry.bounds(live).height)))
     readonly property int remaining: Math.max(0, Math.ceil((controller.deadline - now) / 1000))
     readonly property string status: {
         if (controller.error) return controller.error + " Resolve the controller or configuration error, then Refresh.";
@@ -50,7 +53,8 @@ ColumnLayout {
         if (localError) return localError;
         if (controller.busy) return "Waiting for the display controller…";
         if (invalid) return invalid;
-        if (!snapshotBaseline) return "Apply unavailable. Refresh to verify the limited Quickshell display adapter.";
+        if (!snapshotBaseline) return "Apply unavailable. Refresh to sync with the Quickshell display controller.";
+        if (live.length === 1 && !changed) return "Single display connected. Connect another display to arrange multiple monitors.";
         return changed ? "Draft only. Apply to preview this arrangement." : "Drag a display or enter logical X/Y coordinates. Changes stay in the draft until Apply.";
     }
 
@@ -65,9 +69,15 @@ ColumnLayout {
         dragBounds = null;
     }
 
-    function refresh() {
+    function refresh(force) {
         snapshotBaseline = null;
         localError = "";
+        if (force && root.canRefresh) {
+            refreshPending = false;
+            if (!controller.refresh())
+                localError = "Display controller unavailable. Check Quickshell initialization, then Refresh.";
+            return;
+        }
         refreshPending = true;
         requestRefresh();
     }
@@ -190,9 +200,9 @@ ColumnLayout {
         objectName: "arrangementCanvas"
         variant: "internalbg"
         Layout.fillWidth: true
-        Layout.preferredHeight: Math.max(root.baseCanvasHeight, root.viewBounds.height * root.factor + inset * 2)
+        Layout.preferredHeight: root.canvasHeight
         clip: true
-        readonly property real inset: Styling.spacing.lg
+        readonly property real inset: root.canvasInset
         readonly property real originX: (width - root.viewBounds.width * root.factor) / 2
         readonly property real originY: (height - root.viewBounds.height * root.factor) / 2
 
@@ -318,8 +328,8 @@ ColumnLayout {
         ActionButton {
             objectName: "arrangementRefresh"
             text: "Refresh"
-            enabled: root.editing
-            onClicked: root.refresh()
+            enabled: root.canRefresh
+            onClicked: root.refresh(true)
         }
         ActionButton {
             text: "Reset Draft"
