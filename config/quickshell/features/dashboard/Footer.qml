@@ -265,7 +265,7 @@ Item {
                 iconCode: "logout"
                 text: "Logout"
                 toRun: () => {
-                    return Quickshell.execDetached(["qs", "ipc", "call", "session", "logout"]);
+                    return Quickshell.execDetached(["sh", "-c", 'hyprctl dispatch exit 2>/dev/null || loginctl terminate-session "${XDG_SESSION_ID:-}" 2>/dev/null || loginctl terminate-user "$USER"']);
                 }
             }
 
@@ -289,7 +289,7 @@ Item {
                 iconCode: "schedule"
                 text: "Hibernate"
                 toRun: () => {
-                    return Quickshell.execDetached(["echo"]);
+                    return Quickshell.execDetached(["systemctl", "hibernate"]);
                 }
             }
 

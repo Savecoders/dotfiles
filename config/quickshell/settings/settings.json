@@ -36,14 +36,14 @@
         "lockscreenIsEnabled": true,
         "notifsIsEnabled": true
     },
-    "currentWallpaper": "/home/save/Pictures/Wallpapers/dark/in.JPG",
+    "currentWallpaper": "",
     "desktop": {
         "desktopGap": 4,
         "desktopRoundingShown": true,
         "dimDesktopWallpaper": false,
         "gapsIn": 4,
         "gapsOut": 16,
-        "targetScreen": "HDMI-A-1",
+        "targetScreen": "all",
         "workspaceGaps": 0
     },
     "font": "SF Pro Display",
@@ -77,7 +77,7 @@
     "minutesBetweenHealthNotif": 20,
     "misc": {
         "audioIncrement": 5,
-        "githubUsername": "Savecoders"
+        "githubUsername": ""
     },
     "monitors": {
     },
@@ -100,16 +100,16 @@
     "pfpLocation": "~/.face",
     "plugins": {
     },
-    "previousWallpaper": "/home/save/Pictures/Wallpapers/gruvbox/00220.jpg",
+    "previousWallpaper": "",
     "recorder": {
         "encoder": "libx264",
         "fps": 60,
-        "output_loc": "/home/save/Videos/shell",
+        "output_loc": "~/Videos",
         "recordMicrophone": false,
         "recordSystemAudio": true,
-        "screen": "eDP-1"
+        "screen": ""
     },
-    "secondPreviousWallpaper": "/home/save/Pictures/Wallpapers/dark/a_tree_in_a_forest.png",
+    "secondPreviousWallpaper": "",
     "shell": {
         "version": "1.0.0"
     },
@@ -132,6 +132,6 @@
         }
     },
     "usePfpInsteadOfLogo": false,
-    "wallpaperToSet": "/home/save/Pictures/Wallpapers/dark/in.JPG",
-    "weatherLocation": "Guayaquil"
+    "wallpaperToSet": "",
+    "weatherLocation": ""
 }

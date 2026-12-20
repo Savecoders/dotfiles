@@ -1,4 +1,3 @@
-
 {
   description = "Savior Dotfiles Flake for NixOS and Home Manager";
 
@@ -36,16 +35,15 @@
 
   outputs = { self, nixpkgs, home-manager, quickshell, hyprland, vicinae, ... }@inputs:
   let
-    system = "x86_64-linux";
-
-   detectedUser = builtins.getEnv "USER";
-    username = if detectedUser != "" then detectedUser else "save";
-
+    systems = [ "x86_64-linux" "aarch64-linux" ];
+    forAllSystems = nixpkgs.lib.genAttrs systems;
+    defaultSystem = "x86_64-linux";
+    defaultUsername = "save";
     stateVersion = "26.05";
 
     overlay = import ./nix/overlays/default.nix inputs;
 
-    pkgs = import nixpkgs {
+    pkgsFor = system: import nixpkgs {
       inherit system;
       config.allowUnfree = true;
       overlays = [ overlay ];
@@ -54,40 +52,45 @@
     # Custom package overlay (savior-*)
     overlays.default = overlay;
 
-    formatter.${system} = pkgs.nixpkgs-fmt;
+    formatter = forAllSystems (system: (pkgsFor system).nixpkgs-fmt);
 
     # Development shell with Nix tooling
-    devShells.${system}.default = pkgs.mkShell {
-      packages = with pkgs; [
-        nixpkgs-fmt
-        nixd
-        statix
-      ];
-    };
+    devShells = forAllSystems (system: {
+      default = (pkgsFor system).mkShell {
+        packages = with (pkgsFor system); [
+          nixpkgs-fmt
+          nixd
+          statix
+        ];
+      };
+    });
 
-    homeManagerModules.default = ./nix/home/default.nix;
+    # Self-contained modules: bind flake inputs via closure so third-party flakes
+    # never need specialArgs/extraSpecialArgs to avoid infinite recursion.
+    homeManagerModules.default = import ./nix/home/default.nix inputs;
     homeManagerModules.saviorDotfiles = self.homeManagerModules.default;
-    nixosModules.default = ./nix/modules/default.nix;
+    nixosModules.default = import ./nix/modules/default.nix inputs;
     nixosModules.saviorDesktop = self.nixosModules.default;
 
-    packages.${system} = rec {
-      savior-fonts = pkgs.savior-fonts;
-      savior-sddm = pkgs.savior-sddm;
-      savior-themes-and-icons = pkgs.savior-themes-and-icons;
-      savior-shell = pkgs.savior-shell;
-      default = savior-shell;
-    };
+    packages = forAllSystems (system:
+      let pkgs = pkgsFor system; in rec {
+        savior-fonts = pkgs.savior-fonts;
+        savior-network = pkgs.savior-network;
+        savior-sddm = pkgs.savior-sddm;
+        savior-themes-and-icons = pkgs.savior-themes-and-icons;
+        savior-shell = pkgs.savior-shell;
+        default = savior-shell;
+      }
+    );
 
-    # Standalone Home Manager Configuration
-    # Output name matches $USER automatically -> `home-manager switch --flake .#$(whoami) --impure`
-    homeConfigurations.${username} = home-manager.lib.homeManagerConfiguration {
-      inherit pkgs;
-      extraSpecialArgs = { inherit inputs; };
+    # Standalone Home Manager convenience output (pure evaluation, no getEnv)
+    homeConfigurations.${defaultUsername} = home-manager.lib.homeManagerConfiguration {
+      pkgs = pkgsFor defaultSystem;
       modules = [
         self.homeManagerModules.default
         {
-          home.username = username;
-          home.homeDirectory = "/home/${username}";
+          home.username = defaultUsername;
+          home.homeDirectory = "/home/${defaultUsername}";
           home.stateVersion = stateVersion;
 
           programs.saviorDotfiles = {
@@ -101,15 +104,12 @@
       ];
     };
 
-    # Complete NixOS System Configuration
+    # NixOS System convenience output (add your host's hardware-configuration.nix + bootloader)
     nixosConfigurations."desktop" = nixpkgs.lib.nixosSystem {
-      inherit system;
-      specialArgs = { inherit inputs; };
+      system = defaultSystem;
       modules = [
         {
           nixpkgs.config.allowUnfree = true;
-        }
-        {
           nixpkgs.overlays = [ self.overlays.default ];
         }
         self.nixosModules.default
@@ -117,23 +117,20 @@
         {
           services.saviorDesktop.enable = true;
 
-          # Creates the actual Linux account for $USER; without this, home-manager
-          # would be managing a user that doesn't exist on the system.
-          users.users.${username} = {
+          users.users.${defaultUsername} = {
             isNormalUser = true;
-            description = username;
+            description = defaultUsername;
             extraGroups = [ "networkmanager" "wheel" "audio" "video" ];
-            shell = pkgs.zsh;
+            shell = (pkgsFor defaultSystem).zsh;
           };
 
           home-manager.useGlobalPkgs = true;
           home-manager.useUserPackages = true;
-          home-manager.users.${username} = {
+          home-manager.users.${defaultUsername} = {
             imports = [ self.homeManagerModules.default ];
             home.stateVersion = stateVersion;
             programs.saviorDotfiles.enable = true;
           };
-          home-manager.extraSpecialArgs = { inherit inputs; };
         }
       ];
     };

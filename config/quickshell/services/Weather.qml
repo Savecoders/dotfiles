@@ -77,16 +77,11 @@ Singleton {
     }
 
     function fetchWeather() {
-        if (!location || location === "REPLACE" || location.trim() === "") {
-            root.icon = "cloud_off";
-            root.desc = "No location set";
-            root.temp = "--";
-            root.hasError = true;
-            return ;
-        }
+        const query = (location && location !== "REPLACE" && location.trim() !== "") ? encodeURIComponent(location.trim()) : "";
+        const url = query ? `https://wttr.in/${query}?format=j1` : "https://wttr.in/?format=j1";
         root.isLoading = true;
         root.hasError = false;
-        Requests.get(`https://wttr.in/${encodeURIComponent(location)}?format=j1`, (text) => {
+        Requests.get(url, (text) => {
             root.isLoading = false;
             try {
                 const data = JSON.parse(text);
@@ -95,6 +90,11 @@ Singleton {
                     return ;
                 }
                 const json = data.current_condition[0];
+                if (!query && data.nearest_area && data.nearest_area[0] && data.nearest_area[0].areaName && data.nearest_area[0].areaName[0]) {
+                    const detected = String(data.nearest_area[0].areaName[0].value || "").trim();
+                    if (detected.length > 0 && root.location === "")
+                        root.location = detected;
+                }
                 root.icon = root.getWeatherIcon(String(json.weatherCode));
                 root.desc = (json.weatherDesc && json.weatherDesc[0]) ? json.weatherDesc[0].value.trim() : "";
                 root.tempNum = parseFloat(json.temp_C) || 0;
@@ -111,28 +111,28 @@ Singleton {
     }
 
     function reload() {
-        let loc = Config.get("weatherLocation", "Guayaquil");
-        if (loc && loc.length > 0) {
-            if (location !== loc)
-                location = loc;
-            else
-                fetchWeather();
-        } else if (!location) {
-            location = "Guayaquil";
-        }
-    }
-
-    onLocationChanged: {
-        if (location === "REPLACE" || !location || location.trim() === "") {
-            root.icon = "cloud_off";
-            root.desc = "No location set.";
-            root.temp = "--";
-            root.hasError = true;
+        if (!Config.initialized)
             return ;
-        }
+
+        let configured = (Config.settings && Config.settings.weatherLocation) ? String(Config.settings.weatherLocation).trim() : "";
+        if (configured !== "REPLACE")
+            location = configured;
+
         fetchWeather();
     }
-    Component.onCompleted: reload()
+
+    Component.onCompleted: {
+        if (Config.initialized)
+            reload();
+    }
+
+    Connections {
+        target: Config
+        function onInitializedChanged() {
+            if (Config.initialized)
+                root.reload();
+        }
+    }
 
     Connections {
         function onWeatherLocationChanged() {

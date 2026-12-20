@@ -22,7 +22,7 @@ Singleton {
     property var popupList: list.filter((notif) => {
         return notif.popup;
     })
-    property bool popupInhibited: Config.get("notifications.doNotDisturb", false)
+    readonly property bool popupInhibited: !!(Config.settings && Config.settings.notifications && Config.settings.notifications.doNotDisturb)
     property var latestTimeForApp: ({
     })
     property var groupsByAppName: groupsForList(root.list)
@@ -68,10 +68,7 @@ Singleton {
     }
 
     function toggleDND() {
-        let current = Config.get("notifications.doNotDisturb", false);
-        let nextVal = !current;
-        Config.updateKey("notifications.doNotDisturb", nextVal);
-        popupInhibited = nextVal;
+        Config.updateKey("notifications.doNotDisturb", !root.popupInhibited);
     }
 
     function dummyInit() {

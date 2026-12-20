@@ -2,7 +2,7 @@
 # Uses the pinned flake input when present so system (programs.hyprland) and home
 # profile versions never diverge; falls back to the nixpkgs package otherwise.
 # xwayland is installed once in home.packages, gated on either WM being enabled.
-{ pkgs, inputs }:
+{ pkgs, inputs ? {} }:
 
 with pkgs; [
   (if inputs ? hyprland

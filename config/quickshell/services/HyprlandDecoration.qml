@@ -21,7 +21,7 @@ Singleton {
     property string _lastEvalLua: ""
 
     function syncAll() {
-        if (!isHyprland)
+        if (!isHyprland || !Config.initialized)
             return ;
 
         let active = windowTransparencyEnabled ? Math.max(0.1, Math.min(1, windowActiveOpacity)) : 1;
@@ -43,11 +43,19 @@ Singleton {
         root._lastGenLua = genLua;
         root._lastRulesLua = rulesLua;
         let homeDir = Quickshell.env("HOME") || "";
-        let cmd = "mkdir -p \"" + homeDir + "/.config/hypr/custom\" && " + "printf '%s' '" + genLua.replace(/'/g, "'\\''") + "' > \"" + homeDir + "/.config/hypr/custom/general.lua\" && " + "printf '%s' '" + rulesLua.replace(/'/g, "'\\''") + "' > \"" + homeDir + "/.config/hypr/custom/rules.lua\"";
-        if (Quickshell.shellDir)
-            cmd += " && mkdir -p \"" + Quickshell.shellDir + "/../hypr/custom\" 2>/dev/null && " + "cp -f \"" + homeDir + "/.config/hypr/custom/general.lua\" \"" + Quickshell.shellDir + "/../hypr/custom/general.lua\" 2>/dev/null || true && " + "cp -f \"" + homeDir + "/.config/hypr/custom/rules.lua\" \"" + Quickshell.shellDir + "/../hypr/custom/rules.lua\" 2>/dev/null || true";
-
-        Quickshell.execDetached(["sh", "-c", cmd]);
+        let script =
+            'write_if_changed() { ' +
+            '  target="$1"; content="$2"; tmp="${target}.tmp.$$"; ' +
+            '  printf "%s" "$content" > "$tmp"; ' +
+            '  if [ -f "$target" ] && cmp -s "$tmp" "$target"; then rm -f "$tmp"; else mv -f "$tmp" "$target"; fi; ' +
+            '}; ' +
+            'mkdir -p "$1/.config/hypr/custom"; ' +
+            'write_if_changed "$1/.config/hypr/custom/general.lua" "$2"; ' +
+            'write_if_changed "$1/.config/hypr/custom/rules.lua" "$3"; ' +
+            'if [ -n "$4" ] && [ "$4/../hypr" != "$1/.config/hypr" ]; then ' +
+            '  (mkdir -p "$4/../hypr/custom" && write_if_changed "$4/../hypr/custom/general.lua" "$2" && write_if_changed "$4/../hypr/custom/rules.lua" "$3") 2>/dev/null || true; ' +
+            'fi';
+        Quickshell.execDetached(["sh", "-c", script, "hypr-deco-sync", homeDir, genLua, rulesLua, Quickshell.shellDir || ""]);
     }
 
     function queueSync() {
@@ -56,6 +64,7 @@ Singleton {
 
     }
 
+    onIsHyprlandChanged: queueSync()
     onShellBlurEnabledChanged: queueSync()
     onWindowTransparencyEnabledChanged: queueSync()
     onWindowActiveOpacityChanged: queueSync()
@@ -67,6 +76,14 @@ Singleton {
             root._initialized = true;
             root.syncAll();
         });
+    }
+
+    Connections {
+        target: Config
+        function onInitializedChanged() {
+            if (Config.initialized)
+                root.queueSync();
+        }
     }
 
     Timer {

@@ -13,7 +13,7 @@ const execute = promisify(execFile);
 
 const protocol = 'quickshell-position-only-v2';
 const migration = 'Legacy display management is still active. Revert any preview, stop the old controller with its idle-only shutdown command, remove the config.display-arrangement import from your writable Hyprland entrypoint, then reload Hyprland and restart Quickshell. Existing Nix preserve-mode configurations need this manual merge; no configuration or saved layout has been migrated automatically.';
-const capability = `assert(savior_display == nil, ${JSON.stringify(migration)}); local v = hl.version(); assert(type(v) == 'string' and (v == '0.56.2' or v == '0.57.0' or v:match('^Hyprland 0%.56%.2%s') or v:match('^Hyprland 0%.57%.0%s')), 'Display arrangement requires Hyprland 0.56.2 or 0.57.0'); assert(#hl.get_loaded_plugins() == 0, 'Disable Hyprland plugins before using display arrangement');`;
+const capability = `assert(savior_display == nil, ${JSON.stringify(migration)}); local v = hl.version(); assert(type(v) == 'string', 'Display arrangement requires Hyprland 0.55 or newer with Lua support'); local maj, min = v:match('(%d+)%.(%d+)'); maj, min = tonumber(maj), tonumber(min); assert(maj and min and (maj > 0 or min >= 55), 'Display arrangement requires Hyprland 0.55 or newer with Lua support'); assert(type(hl.monitor) == 'function', 'Display arrangement requires Hyprland Lua hl.monitor support');`;
 function decode(text) {
     if (text.trim() !== 'DA2:ok') throw new Error('Hyprland rejected the limited display adapter: ' + text.trim());
     return true;
@@ -111,15 +111,21 @@ class HyprlandAdapter {
         this.guard(generation);
         const monitors = JSON.parse(await this.command(['monitors', 'all', '-j']));
         this.guard(generation);
-        if (!Array.isArray(monitors) || monitors.some(m => !m || !['eDP-1', 'HDMI-A-1'].includes(m.name))
+        if (!Array.isArray(monitors)
+            || monitors.some(m => !m || typeof m.name !== 'string' || !/^[A-Za-z0-9_.:-]+$/.test(m.name))
             || new Set(monitors.map(m => m.name)).size !== monitors.length) {
-            throw new Error('Unexpected or malformed outputs. Limited mode supports only eDP-1 and HDMI-A-1.');
+            throw new Error('Unexpected or malformed outputs reported by Hyprland.');
         }
         const active = monitors.filter(m => !m.disabled);
-        if ((!allowMissing && active.length !== 2)
-            || active.some(m => m.width !== 1920 || m.height !== 1080 || m.scale !== 1 || m.transform !== 0
-                || !Number.isFinite(m.refreshRate) || Math.abs(m.refreshRate - 60) > 1)) {
-            throw new Error('Limited mode requires eDP-1 and HDMI-A-1 at 1920x1080 near 60 Hz, scale 1 and transform 0. Missing outputs are accepted only for pending rollback recovery.');
+        if (!allowMissing && active.length === 0) {
+            throw new Error('No active displays reported by Hyprland.');
+        }
+        if (active.some(m => (m.mirrorOf && m.mirrorOf !== 'none')
+            || !Number.isFinite(m.width) || m.width <= 0
+            || !Number.isFinite(m.height) || m.height <= 0
+            || !Number.isFinite(m.scale) || m.scale <= 0
+            || !Number.isInteger(m.transform) || m.transform < 0 || m.transform > 7)) {
+            throw new Error('Unsupported display geometry or mirroring. Disable mirroring and refresh.');
         }
         return active;
     }
@@ -140,15 +146,16 @@ class HyprlandAdapter {
             previous = value;
             await new Promise(resolve => setTimeout(resolve, 100));
         }
-        throw new Error('Neither the assumed numeric baseline nor the matching confirmed layout settled. Replay stopped; restore eDP-1 at 0x0 and HDMI-A-1 at 1920x0, disable other display managers, then reload Hyprland.');
+        throw new Error('Display geometry did not settle after startup or reload. Disable competing display managers and Refresh.');
     }
     async move(name, position, generation) {
-        if (!['eDP-1', 'HDMI-A-1'].includes(name) || typeof position !== 'string' || !/^-?\d+x-?\d+$/.test(position)
+        if (typeof name !== 'string' || !/^[A-Za-z0-9_.:-]+$/.test(name)
+            || typeof position !== 'string' || !/^-?\d+x-?\d+$/.test(position)
             || !position.split('x').every(v => Number.isInteger(Number(v)) && Math.abs(Number(v)) <= 100000)) {
-            throw new Error('Limited mode accepts only the current outputs and bounded numeric positions.');
+            throw new Error('Display arrangement accepts only valid output names and bounded numeric positions.');
         }
         this.guard(generation);
-        // Tagged 0.56.2/0.57.0 seed other fields only when this selector matches exactly.
+        // Position-only update relies on Hyprland Lua monitor selector matching.
         decode(await this.command(['repl', `${capability} hl.monitor({output=${JSON.stringify(name)},position=${JSON.stringify(position)}}); return 'DA2:ok'`]));
         this.guard(generation);
     }
@@ -291,7 +298,7 @@ async function request(action, data, paths = locations()) {
 async function main() {
     const action = process.argv[2];
     if (action === '--help' || !action) {
-        console.log('Usage: node display-arrangement.js snapshot|status|apply|confirm|revert|replay|shutdown [JSON]\nApply accepts {snapshot,positions:[{name,x,y}]}; confirm/revert accept {token}. Confirmation expires after 15 seconds while the controller runs. State: $XDG_STATE_HOME/savior/display-arrangement.json (default ~/.local/state). Limited mode: Hyprland 0.56.2/0.57.0, no plugins, exactly eDP-1 and HDMI-A-1 at 1920x1080 near 60 Hz/scale 1/transform 0, exact selectors and numeric rules assumed. Startup/reload accepts a stable matching confirmed layout without moving it, or the assumed baseline eDP-1=0x0, HDMI-A-1=1920x0 before replay. Do not use competing display managers or change monitor rules. Position-only updates rely on exact-rule seeding; ICC/settings preservation and rollback cannot be guaranteed with rule changes or competing managers. Replay waits for observed stable geometry, not proof of compositor quiescence. Stop the old idle controller using the old script before replacing it; remove the legacy bridge import, reload Hyprland, then restart Quickshell. Preserved Nix/live files require manual migration. Unresolved preview journals are retained in the running daemon; recovery reconnects event observation and restores matching surviving/returning outputs when their numeric state is recognized and collision-free. Ambiguous geometry blocks recovery and editing. Shutdown is refused while a preview or rollback remains pending; journals are not crash-durable.');
+        console.log('Usage: node display-arrangement.js snapshot|status|apply|confirm|revert|replay|shutdown [JSON]\nApply accepts {snapshot,positions:[{name,x,y}]}; confirm/revert accept {token}. Confirmation expires after 15 seconds while the controller runs. State: $XDG_STATE_HOME/savior/display-arrangement.json (default ~/.local/state). Supports Hyprland 0.55+ with Lua hl.monitor support and arbitrary non-mirrored displays. Single-monitor or unmatched topologies remain idle without overwriting saved multi-monitor layouts; matching layouts replay automatically after hotplug or reload. Unresolved preview journals are retained in the running daemon; recovery restores matching surviving/returning outputs when collision-free.');
         return;
     }
     if (action === 'serve') { await serve(locations()); return; }

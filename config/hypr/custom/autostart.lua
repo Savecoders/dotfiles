@@ -1,16 +1,18 @@
--- You can make apps auto-start here
+-- User-specific autostart and monitor overrides.
+-- Default wildcard rule works on any monitor/GPU out of the box;
+-- customize per-output rules or ICC profiles here if needed.
 
 hl.monitor({
-	output = "eDP-1",
-	mode = "1920x1080@60",
-	position = "0x0",
-	icc = os.getenv("HOME") .. "/Downloads/DISPLAY1_fa0666TX_optimized.icm",
+	output = "",
+	mode = "preferred",
+	position = "auto",
 	scale = 1,
 })
 
-hl.monitor({
-	output = "HDMI-A-1",
-	mode = "1920x1080@60",
-	position = "1920x0",
-	scale = 1,
-})
+-- Example per-monitor override:
+-- hl.monitor({
+-- 	output = "eDP-1",
+-- 	mode = "1920x1080@60",
+-- 	position = "0x0",
+-- 	scale = 1,
+-- })

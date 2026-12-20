@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 
 DND_LOCK_FILE="$HOME/.cache/dnd-lock.lock"
 LOCK_FILE="$HOME/.cache/eww-notif-popup.lock"

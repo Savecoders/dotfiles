@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 
 # Target directory
 SCREENSHOT_DIR="$HOME/Pictures/Screenshots"

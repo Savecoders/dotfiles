@@ -10,10 +10,8 @@ hl.env("XDG_CURRENT_DESKTOP", "Hyprland")
 hl.env("XDG_SESSION_TYPE", "wayland")
 hl.env("HYPRCURSOR_SIZE", "24")
 
--- Multi-GPU
--- Please checkout nvidia.lua when using nvidia card
--- This line defines using the Integrated Card
-hl.env("AQ_DRM_DEVICES", "/dev/dri/card2:/dev/dri/card1")
+-- Multi-GPU (optional): uncomment and adjust card indices only if you need to pin a specific DRM device
+-- hl.env("AQ_DRM_DEVICES", "/dev/dri/card1:/dev/dri/card0")
 
 -- Wayland
 hl.env("ELECTRON_OZONE_PLATFORM_HINT", "auto")

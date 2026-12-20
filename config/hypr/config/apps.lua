@@ -20,6 +20,6 @@ return {
 	screenshot = screenshot,
 	ocr = ocr,
 	code = code,
-	broswer = browser,
+	browser = browser,
 	notes = notes,
 }

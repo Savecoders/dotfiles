@@ -6,6 +6,7 @@ pragma Singleton
 Singleton {
     id: root
 
+    property bool available: false
     property int brightnessPercent: 50
     property int maxBrightness: 100
     property int lastRaw: -1
@@ -20,15 +21,18 @@ Singleton {
     }
 
     function setBrightnessPercent(p) {
+        if (!root.available)
+            return ;
+
         const clamped = Math.max(0, Math.min(100, Math.round(p)));
         brightnessPercent = clamped;
-        Quickshell.execDetached(["brightnessctl", "s", `${clamped}%`]);
+        Quickshell.execDetached(["brightnessctl", "-c", "backlight", "s", `${clamped}%`]);
     }
 
     function update() {
-        if (brightnessFile.path !== "") {
+        if (root.available && brightnessFile.path !== "") {
             brightnessFile.reload();
-            const raw = parseInt(brightnessFile.text().trim());
+            const raw = parseInt(brightnessFile.text().trim(), 10);
             if (!isNaN(raw))
                 getBrightnessPercent(raw);
 
@@ -39,7 +43,7 @@ Singleton {
         id: initProc
 
         running: true
-        command: ["brightnessctl", "-m", "info"]
+        command: ["sh", "-c", "command -v brightnessctl >/dev/null 2>&1 && brightnessctl -m -c backlight info 2>/dev/null || true"]
 
         stdout: SplitParser {
             onRead: (data) => {
@@ -47,16 +51,17 @@ Singleton {
                     return ;
 
                 const parts = data.trim().split(",");
-                if (parts.length >= 5) {
+                if (parts.length >= 5 && parts[1] === "backlight") {
                     const devName = parts[0];
-                    const currRaw = parseInt(parts[2]);
-                    const maxRaw = parseInt(parts[4]);
+                    const currRaw = parseInt(parts[2], 10);
+                    const maxRaw = parseInt(parts[4], 10);
                     if (!isNaN(maxRaw) && maxRaw > 0)
                         root.maxBrightness = maxRaw;
 
-                    if (devName)
+                    if (devName) {
                         brightnessFile.path = "/sys/class/backlight/" + devName + "/brightness";
-
+                        root.available = true;
+                    }
                     if (!isNaN(currRaw))
                         root.getBrightnessPercent(currRaw);
 
@@ -69,19 +74,21 @@ Singleton {
     FileView {
         id: brightnessFile
 
-        path: "/sys/class/backlight/intel_backlight/brightness"
+        path: ""
+        onLoadFailed: () => {
+        }
     }
 
     Timer {
         id: pollTimer
 
         interval: 150
-        running: true
+        running: root.available && brightnessFile.path !== ""
         repeat: true
         onTriggered: {
             if (brightnessFile.path !== "") {
                 brightnessFile.reload();
-                const raw = parseInt(brightnessFile.text().trim());
+                const raw = parseInt(brightnessFile.text().trim(), 10);
                 if (!isNaN(raw) && raw !== root.lastRaw) {
                     root.lastRaw = raw;
                     root.getBrightnessPercent(raw);

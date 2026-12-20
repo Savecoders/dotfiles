@@ -17,7 +17,7 @@ ask_user() {
     read -r -p "${message} [Y/n] " input
 
     case $(echo "$input" | tr '[:upper:]' '[:lower:]') in # Convert input to lowercase for robust comparison
-    y | yes)
+    "" | y | yes)
       echo "Okay, executing command!"
       # Check if the function exists before calling
       if type -t "$func_to_call" | grep -q 'function'; then
@@ -42,17 +42,19 @@ ask_user() {
 # It handles cleaning up the cloned directory if needed.
 clone_repo_temp() {
   local repo_url=$1
-  local temp_dir_name=$(basename "$repo_url" .git) # Extract name from URL
+  local temp_dir_name
+  temp_dir_name=$(basename "$repo_url" .git) # Extract name from URL
 
+  rm -rf "${temp_dir_name}"
   echo "Cloning ${repo_url} into temporary directory: ${temp_dir_name}..."
-  if ! git clone "${repo_url}" "${temp_dir_name}"; then
+  if ! git clone --depth 1 "${repo_url}" "${temp_dir_name}"; then
     echo "Error: Failed to clone ${repo_url}. Exiting."
     exit 1
   fi
   echo "Cloning complete."
 }
 
-# Function to copy contents and then clean up the source if it was temporary.
+# Function to copy directory contents and then clean up the source if it was temporary.
 copy_and_cleanup() {
   local source_path=$1
   local dest_path=$2
@@ -63,7 +65,7 @@ copy_and_cleanup() {
     echo "Error: Could not create destination directory ${dest_path}. Exiting."
     exit 1
   }
-  if ! cp -r "${source_path}" "${dest_path}"; then
+  if ! cp -r "${source_path}/." "${dest_path}/"; then
     echo "Error: Failed to copy ${source_path} to ${dest_path}. Exiting."
     exit 1
   fi
@@ -81,15 +83,15 @@ install_git_submodules() {
   echo "Installing Git submodules..."
   # For layout-machi
   clone_repo_temp https://github.com/xinhaoyuan/layout-machi.git
-  copy_and_cleanup layout-machi/* ../config/awesome/modules/layout-machi/ true
+  copy_and_cleanup "layout-machi" "../config/awesome/modules/layout-machi" true
 
   # For bling
   clone_repo_temp https://github.com/BlingCorp/bling.git
-  copy_and_cleanup bling/* ../config/awesome/modules/bling/ true
+  copy_and_cleanup "bling" "../config/awesome/modules/bling" true
 
   # For Savior-zsh-theme
   clone_repo_temp https://github.com/Savecoders/Savior-zsh-theme.git
-  copy_and_cleanup Savior-zsh-theme/* ../assets/zsh/Savior-zsh-theme/ true
+  copy_and_cleanup "Savior-zsh-theme" "../assets/zsh/Savior-zsh-theme" true
   echo "Git submodule installation complete."
 }
 
@@ -144,7 +146,7 @@ install_zsh_ohmyzsh() {
   if [[ -d "${HOME}/.oh-my-zsh" ]]; then
     echo "Oh My Zsh is already installed. Skipping re-installation."
   else
-    sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)" "" || {
+    RUNZSH=no CHSH=no KEEP_ZSHRC=yes sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)" "" --unattended || {
       echo "Error: Failed to install Oh My Zsh. Exiting."
       exit 1
     }
@@ -162,11 +164,16 @@ install_sddm_theme() {
   # Assemble shared lock UI kit (single source of truth under config/quickshell)
   sudo mkdir -p /var/lib/savior-sddm/themes/savior/components
   sudo cp -r "${BASEDIR}/../config/quickshell/features/common/lock/." /var/lib/savior-sddm/themes/savior/components/
-  sudo chmod -R 777 /var/lib/savior-sddm/themes/savior
+  # Owned by the desktop user so sddm-theme-reload can update theme.conf/background.png without world-writable 777
+  sudo chown -R "${USER}:$(id -gn)" /var/lib/savior-sddm/themes/savior
+  sudo chmod -R u+rwX,go+rX,go-w /var/lib/savior-sddm/themes/savior
   sudo mkdir -p /usr/share/sddm/themes
   sudo ln -snf /var/lib/savior-sddm/themes/savior /usr/share/sddm/themes/savior
   sudo mkdir -p /etc/sddm.conf.d/
   echo -e "[Theme]\nCurrent=savior\nThemeDir=/var/lib/savior-sddm/themes" | sudo tee /etc/sddm.conf.d/theme.conf >/dev/null
+  if systemctl list-unit-files sddm.service >/dev/null 2>&1; then
+    sudo systemctl enable sddm.service || echo "Warning: Could not enable sddm.service (another display manager may be enabled)."
+  fi
   echo "Savior SDDM Theme installed and configured."
 }
 
@@ -189,22 +196,56 @@ ask_user "Do you want to install and configure Savior SDDM theme?" "install_sddm
 
 echo "--- Post-installation Configuration ---"
 
-# Enable and start MPD service (requires sudo)
-echo "Enabling and starting mpd.service..."
-sudo systemctl enable mpd.service || echo "Warning: Failed to enable mpd.service. Check logs."
-sudo systemctl start mpd.service || echo "Warning: Failed to start mpd.service. Check logs."
-echo "MPD service configured."
+# Enable optional user MPD service when available
+echo "Configuring user mpd.service (optional)..."
+if systemctl --user list-unit-files mpd.service >/dev/null 2>&1; then
+  systemctl --user enable --now mpd.service 2>/dev/null || echo "Warning: Failed to start user mpd.service. Check ~/.config/mpd/mpd.conf."
+fi
 
-# Copy config files
+# Copy config files (backing up any existing user directories first)
 echo "Copying config files to ~/.config/..."
 mkdir -p "${HOME}/.config/" || {
   echo "Error: Could not create ~/.config/. Exiting."
   exit 1
 }
-cp -r "${BASEDIR}/../config/"* "${HOME}/.config/" || {
-  echo "Error: Failed to copy config files. Exiting."
-  exit 1
-}
+backup_dir="${HOME}/.config-backup-$(date +%Y%m%d-%H%M%S)"
+for src_entry in "${BASEDIR}/../config/"*; do
+  entry_name=$(basename "$src_entry")
+  if [[ "$entry_name" == "vscode" ]]; then
+    mkdir -p "${HOME}/.config/Code/User"
+    if [[ -f "${HOME}/.config/Code/User/settings.json" ]]; then
+      mkdir -p "${backup_dir}/Code/User"
+      cp -a "${HOME}/.config/Code/User/settings.json" "${backup_dir}/Code/User/settings.json"
+    fi
+    cp -f "${src_entry}/settings.json" "${HOME}/.config/Code/User/settings.json"
+    continue
+  fi
+  if [[ -e "${HOME}/.config/${entry_name}" ]]; then
+    mkdir -p "${backup_dir}"
+    cp -a "${HOME}/.config/${entry_name}" "${backup_dir}/${entry_name}"
+  fi
+  cp -r "${src_entry}" "${HOME}/.config/" || {
+    echo "Error: Failed to copy ${entry_name} to ~/.config/. Exiting."
+    exit 1
+  }
+done
+if [[ -d "${backup_dir}" ]]; then
+  echo "Previous configs backed up to: ${backup_dir}"
+fi
+
+# Expand $HOME placeholders in Qt configs (QSettings and qtengine do not expand $HOME)
+for qt_cfg in "${HOME}/.config/qtengine/config.json" "${HOME}/.config/qt5ct/qt5ct.conf" "${HOME}/.config/qt6ct/qt6ct.conf"; do
+  if [[ -f "$qt_cfg" ]]; then
+    sed -i "s|\$HOME|${HOME}|g" "$qt_cfg"
+  fi
+done
+
+# Build native Quickshell network watcher binary for the current architecture/glibc when Go is available
+if command -v go >/dev/null 2>&1 && [[ -f "${HOME}/.config/quickshell/lib/network.go" ]]; then
+  echo "Building native Quickshell network helper..."
+  (cd "${HOME}/.config/quickshell/lib" && go build -o network.out network.go) || echo "Warning: Failed to rebuild network.out; keeping existing binary."
+fi
+
 # Assemble shared lock UI kit into the user SDDM theme (Matugen palette target)
 mkdir -p "${HOME}/.config/sddm/themes/savior/components"
 cp -r "${BASEDIR}/../config/quickshell/features/common/lock/." "${HOME}/.config/sddm/themes/savior/components/" || {
@@ -219,10 +260,18 @@ mkdir -p "${HOME}/.oh-my-zsh/themes/" || {
   echo "Error: Could not create ~/.oh-my-zsh/themes/. Exiting."
   exit 1
 }
-cp -r "${BASEDIR}/../assets/zsh/Savior-zsh-theme/"* "${HOME}/.oh-my-zsh/themes/" || {
+if [[ ! -d "${BASEDIR}/../assets/zsh/Savior-zsh-theme" ]] || [[ -z "$(ls -A "${BASEDIR}/../assets/zsh/Savior-zsh-theme" 2>/dev/null)" ]]; then
+  echo "Savior-zsh-theme directory is empty; cloning from GitHub..."
+  clone_repo_temp https://github.com/Savecoders/Savior-zsh-theme.git
+  copy_and_cleanup "Savior-zsh-theme" "${BASEDIR}/../assets/zsh/Savior-zsh-theme" true
+fi
+cp -r "${BASEDIR}/../assets/zsh/Savior-zsh-theme/." "${HOME}/.oh-my-zsh/themes/" || {
   echo "Error: Failed to copy Savior-zsh-theme. Exiting."
   exit 1
 }
+if [[ -f "${HOME}/.zshrc" ]]; then
+  cp -a "${HOME}/.zshrc" "${HOME}/.zshrc.backup-$(date +%Y%m%d-%H%M%S)"
+fi
 cp "${BASEDIR}/../assets/zsh/.zshrc" "${HOME}/.zshrc" || {
   echo "Error: Failed to copy .zshrc. Exiting."
   exit 1

@@ -16,10 +16,11 @@ Singleton {
     property string filePath: Directories.shellConfigPath
     property alias settings: jsonAdapterConfig
     property bool initialized: false
+    property var _pendingUpdates: []
     property int readWriteDelay: 50
     property bool blockWrites: false
     property bool pauseAutoSave: false
-    readonly property string barPosition: root.get("bar.position", "bottom").toLowerCase()
+    readonly property string barPosition: ((root.settings && root.settings.bar && root.settings.bar.position) ? root.settings.bar.position : "bottom").toLowerCase()
 
     function get(path, fallback) {
         let obj = root.settings;
@@ -37,11 +38,11 @@ Singleton {
         return (obj !== undefined && obj !== null) ? obj : fallback;
     }
 
-    function updateKey(nestedKey, value) {
+    function _applyKey(nestedKey, value) {
         let keys = nestedKey.split(".");
         let obj = root.settings;
         if (!obj)
-            return ;
+            return false;
 
         for (let i = 0; i < keys.length - 1; ++i) {
             let k = keys[i];
@@ -51,7 +52,7 @@ Singleton {
 
             obj = obj[k];
             if (!obj)
-                return ;
+                return false;
 
         }
         let convertedValue = value;
@@ -66,7 +67,33 @@ Singleton {
             }
         }
         obj[keys[keys.length - 1]] = convertedValue;
-        configFileView.adapterUpdated();
+        return true;
+    }
+
+    function updateKey(nestedKey, value) {
+        if (!root.initialized) {
+            let queued = root._pendingUpdates.slice();
+            queued.push({ key: nestedKey, value: value });
+            root._pendingUpdates = queued;
+            return ;
+        }
+        if (root._applyKey(nestedKey, value))
+            configFileView.adapterUpdated();
+    }
+
+    function _flushPendingUpdates() {
+        if (!root._pendingUpdates.length)
+            return ;
+
+        const pending = root._pendingUpdates.slice();
+        root._pendingUpdates = [];
+        let changed = false;
+        for (let i = 0; i < pending.length; ++i) {
+            if (root._applyKey(pending[i].key, pending[i].value))
+                changed = true;
+        }
+        if (changed)
+            configFileView.adapterUpdated();
     }
 
     onPauseAutoSaveChanged: {
@@ -89,7 +116,12 @@ Singleton {
 
         interval: root.readWriteDelay
         repeat: false
-        onTriggered: configFileView.writeAdapter()
+        onTriggered: {
+            if (!root.initialized || root.blockWrites)
+                return ;
+
+            configFileView.writeAdapter();
+        }
     }
 
     FileView {
@@ -99,13 +131,19 @@ Singleton {
         watchChanges: true
         blockWrites: root.blockWrites
         onFileChanged: fileReloadTimer.restart()
-        onAdapterUpdated: fileWriteTimer.restart()
+        onAdapterUpdated: {
+            if (root.initialized)
+                fileWriteTimer.restart();
+        }
         onLoaded: {
             root.initialized = true;
+            root._flushPendingUpdates();
         }
         onLoadFailed: (error) => {
+            root.initialized = true;
+            root._flushPendingUpdates();
             if (error == FileViewError.FileNotFound)
-                writeAdapter();
+                configFileView.writeAdapter();
 
         }
 
@@ -125,7 +163,7 @@ Singleton {
             property string pfpLocation: "~/.face"
             property string nightmodeColourTemp: "5500"
             property bool nightmodeOnStartup: false
-            property string weatherLocation: "Guayaquil"
+            property string weatherLocation: ""
             property JsonObject bar
             property JsonObject desktop
             property string currentWallpaper: Quickshell.shellDir + "/assets/default_blank.png"
@@ -178,19 +216,23 @@ Singleton {
                 property int sourceColorIndex: 0
 
                 onEnableSchemeChanged: {
-                    Wallpaper.changeColourProp();
+                    if (root.initialized)
+                        Wallpaper.changeColourProp();
                 }
                 onGenTypeChanged: {
-                    Wallpaper.changeColourProp();
+                    if (root.initialized)
+                        Wallpaper.changeColourProp();
                 }
                 onSourceColorIndexChanged: {
-                    Wallpaper.changeColourProp();
+                    if (root.initialized)
+                        Wallpaper.changeColourProp();
                 }
                 onModeChanged: {
-                    Wallpaper.changeColourProp();
+                    if (root.initialized)
+                        Wallpaper.changeColourProp();
                 }
                 onUseCustomChanged: {
-                    if (useCustom == false)
+                    if (root.initialized && useCustom == false)
                         Wallpaper.changeColourProp();
 
                 }
@@ -205,7 +247,7 @@ Singleton {
             }
 
             recorder: JsonObject {
-                property string screen: "eDP-1"
+                property string screen: ""
                 property string encoder: "libx264"
                 property string output_loc: "~/Videos"
                 property int fps: 60

@@ -26,7 +26,7 @@ Item {
 
             }
         }
-        return list.length > 0 ? list : ["eDP-1"];
+        return list;
     }
     property var availableEncoders: []
     property var _tempEncoders: []
@@ -67,9 +67,9 @@ Item {
 
                 GenericToggleOption {
                     message: "Nightmode on Startup"
-                    option: Config.get("nightmodeOnStartup", false)
+                    option: !!(Config.settings && Config.settings.nightmodeOnStartup)
                     toRun: () => {
-                        let newValue = !Config.get("nightmodeOnStartup", false);
+                        let newValue = !(Config.settings && Config.settings.nightmodeOnStartup);
                         Config.updateKey("nightmodeOnStartup", newValue);
                         return newValue;
                     }
@@ -79,20 +79,20 @@ Item {
 
                 GenericNumberOption {
                     message: "Nightmode colour temperature"
-                    value: parseInt(Config.get("nightmodeColourTemp", "5500")) || 5500
+                    value: Nightmode.targetTemp
                     maxValue: 10000
                     minValue: 1000
                     amountIncrease: () => {
-                        let current = parseInt(Config.get("nightmodeColourTemp", "5500")) || 5500;
+                        let current = Nightmode.targetTemp;
                         if (current < 10000) {
-                            let nextVal = String(current + 500);
+                            let nextVal = String(Math.min(10000, current + 500));
                             Config.updateKey("nightmodeColourTemp", nextVal);
                         }
                     }
                     amountDecrease: () => {
-                        let current = parseInt(Config.get("nightmodeColourTemp", "5500")) || 5500;
+                        let current = Nightmode.targetTemp;
                         if (current > 1000) {
-                            let nextVal = String(current - 500);
+                            let nextVal = String(Math.max(1000, current - 500));
                             Config.updateKey("nightmodeColourTemp", nextVal);
                         }
                     }
@@ -103,19 +103,19 @@ Item {
 
                 GenericNumberOption {
                     message: "Eye protection notification interval (minutes)"
-                    value: Config.get("minutesBetweenHealthNotif", 30)
+                    value: EyeProtection.minutes
                     maxValue: 180
                     minValue: 15
                     amountIncrease: () => {
-                        let cur = Config.get("minutesBetweenHealthNotif", 30);
+                        let cur = EyeProtection.minutes;
                         if (cur < 180)
-                            Config.updateKey("minutesBetweenHealthNotif", cur + 5);
+                            Config.updateKey("minutesBetweenHealthNotif", Math.min(180, cur + 5));
 
                     }
                     amountDecrease: () => {
-                        let cur = Config.get("minutesBetweenHealthNotif", 30);
+                        let cur = EyeProtection.minutes;
                         if (cur > 15)
-                            Config.updateKey("minutesBetweenHealthNotif", cur - 5);
+                            Config.updateKey("minutesBetweenHealthNotif", Math.max(15, cur - 5));
 
                     }
                     isFloat: false
@@ -124,8 +124,8 @@ Item {
                 }
 
                 GenericTextOption {
-                    message: "Weather Location (City)"
-                    textValue: Config.get("weatherLocation", "Guayaquil")
+                    message: "Weather Location (City, blank = auto)"
+                    textValue: (Config.settings && Config.settings.weatherLocation) ? Config.settings.weatherLocation : ""
                     toRun: (text) => {
                         Config.updateKey("weatherLocation", text);
                         return text;
@@ -165,7 +165,7 @@ Item {
                     message: "Target Monitor / Screen"
                     options: root.availableScreens
                     currentIndex: {
-                        let cur = Config.get("recorder.screen", "eDP-1");
+                        let cur = (Config.settings && Config.settings.recorder && Config.settings.recorder.screen) ? Config.settings.recorder.screen : "";
                         let idx = root.availableScreens.indexOf(cur);
                         return idx >= 0 ? idx : 0;
                     }

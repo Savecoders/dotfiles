@@ -9,11 +9,53 @@ Singleton {
     id: root
 
     property int temp: 0
+    property string sensorPath: ""
+
+    Component.onCompleted: {
+        detectSensorProc.running = true;
+    }
+
+    Process {
+        id: detectSensorProc
+
+        running: false
+        command: ["sh", "-c",
+            'for z in /sys/class/thermal/thermal_zone*; do ' +
+            '  [ -f "$z/type" ] && [ -f "$z/temp" ] || continue; ' +
+            '  t=$(cat "$z/type" 2>/dev/null); ' +
+            '  case "$t" in x86_pkg_temp|k10temp|coretemp|cpu-thermal|cpu_thermal|soc_thermal) echo "$z/temp"; exit 0 ;; esac; ' +
+            'done; ' +
+            'for h in /sys/class/hwmon/hwmon*; do ' +
+            '  [ -f "$h/name" ] && [ -f "$h/temp1_input" ] || continue; ' +
+            '  n=$(cat "$h/name" 2>/dev/null); ' +
+            '  case "$n" in coretemp|k10temp|zenpower|cpu_thermal|fam15h_power) echo "$h/temp1_input"; exit 0 ;; esac; ' +
+            'done; ' +
+            'if [ -f /sys/class/thermal/thermal_zone0/temp ]; then echo /sys/class/thermal/thermal_zone0/temp; exit 0; fi; ' +
+            'for f in /sys/class/hwmon/hwmon*/temp1_input; do [ -f "$f" ] && echo "$f" && exit 0; done']
+
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const found = String(this.text || "").trim();
+                Qt.callLater(() => {
+                    root.sensorPath = found;
+                    if (found.length > 0)
+                        thermalZone.reload();
+                });
+            }
+        }
+    }
 
     FileView {
         id: thermalZone
 
-        path: "/sys/class/thermal/thermal_zone0/temp"
+        path: root.sensorPath
+        onLoaded: {
+            let raw = parseInt(thermalZone.text().trim(), 10);
+            if (!isNaN(raw) && raw > 0)
+                root.temp = raw > 1000 ? Math.round(raw / 1000) : raw;
+        }
+        onLoadFailed: () => {
+        }
     }
 
     Process {
@@ -44,16 +86,16 @@ Singleton {
         repeat: true
         triggeredOnStart: true
         onTriggered: {
-            thermalZone.reload();
-            let rawStr = thermalZone.text().trim();
-            let raw = parseInt(rawStr);
-            if (!isNaN(raw) && raw > 0) {
-                root.temp = Math.round(raw / 1000);
-            } else {
-                if (!tempProc.running)
-                    tempProc.running = true;
-
+            if (root.sensorPath !== "") {
+                thermalZone.reload();
+                let raw = parseInt(thermalZone.text().trim(), 10);
+                if (!isNaN(raw) && raw > 0) {
+                    root.temp = raw > 1000 ? Math.round(raw / 1000) : raw;
+                    return ;
+                }
             }
+            if (!tempProc.running)
+                tempProc.running = true;
         }
     }
 

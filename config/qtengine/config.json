@@ -1,6 +1,6 @@
 {
   "theme": {
-    "colorScheme": "/home/save/.local/share/color-schemes/Matugen.colors",
+    "colorScheme": "$HOME/.local/share/color-schemes/Matugen.colors",
     "iconTheme": "WhiteSur-dark",
     "style": "Breeze",
     "font": {

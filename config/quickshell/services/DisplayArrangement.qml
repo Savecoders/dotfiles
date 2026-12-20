@@ -104,6 +104,9 @@ Singleton {
                 message = "The display controller returned an invalid response.";
             }
         }
+        const prevPhase = root.phase;
+        const prevError = root.error;
+        const prevToken = root.token;
         if (message) {
             root.error = message;
         } else {
@@ -116,7 +119,8 @@ Singleton {
                 root.error = result.error;
             }
         }
-        if (!message || unsuccessful)
+        const stateChanged = root.phase !== prevPhase || root.error !== prevError || root.token !== prevToken;
+        if (action !== "status" || stateChanged || unsuccessful)
             Hyprland.updateAll();
         // busyChanged and finished/failed may synchronously request another operation.
         // Publish all state first, and only use local values after releasing busy.
@@ -143,7 +147,8 @@ Singleton {
         function start(action, data) {
             root._action = action;
             root.busy = true;
-            root.error = "";
+            if (action !== "status")
+                root.error = "";
             root._stdout = "";
             root._stderr = "";
             root._stdoutDone = false;
@@ -167,7 +172,7 @@ Singleton {
     Component.onCompleted: initialize()
 
     Timer {
-        interval: 500
+        interval: root.phase === "confirming" ? 500 : 2000
         repeat: true
         running: root.available && (root.phase === "confirming" || root.phase === "recovery")
         onTriggered: root.send("status", {})

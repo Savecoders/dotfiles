@@ -51,7 +51,7 @@ Singleton {
     Process {
         id: isConnectedProc
 
-        command: [Quickshell.shellDir + "/lib/network.out", "--watch"]
+        command: ["sh", "-c", 'if command -v savior-network >/dev/null 2>&1; then exec savior-network --watch; else exec "$1" --watch; fi', "savior-network-launch", Quickshell.shellDir + "/lib/network.out"]
         running: true
 
         stdout: SplitParser {
