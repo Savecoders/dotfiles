@@ -20,7 +20,7 @@ Rectangle {
         if (typeof userModel !== "undefined" && userModel && userModel.lastUser && userModel.lastUser.length > 0)
             return userModel.lastUser;
 
-        return "save";
+        return "";
     }
     readonly property string currentRealName: {
         if (currentUser) {

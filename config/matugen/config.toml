@@ -54,9 +54,10 @@ output_path = '~/.local/share/color-schemes/Matugen.colors'
 input_path = '~/.config/matugen/templates/cava'
 output_path = '~/.config/cava/config'
 
-[templates.obsidian]
-input_path = '~/.config/matugen/templates/obsidian.css'
-output_path = '~/Dev/Learn/Notes/Dev/.obsidian/themes/MatugenWallpaper/theme.css'
+# Optional Obsidian theme — uncomment and point to your vault path if you use Obsidian
+# [templates.obsidian]
+# input_path = '~/.config/matugen/templates/obsidian.css'
+# output_path = '~/Notes/.obsidian/themes/MatugenWallpaper/theme.css'
 
 [templates.zed]
 input_path = '~/.config/matugen/templates/zed-colors.json'

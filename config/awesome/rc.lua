@@ -31,8 +31,8 @@ beautiful.init(gfs.get_configuration_dir() .. "theme/" .. theme .. "/theme.lua")
 
 -- temperature
 
--- enter your city here
-mycity = "guayaquil"
+-- enter your city here (or set WEATHER_CITY env var)
+mycity = os.getenv("WEATHER_CITY") or ""
 
 -- Require
 

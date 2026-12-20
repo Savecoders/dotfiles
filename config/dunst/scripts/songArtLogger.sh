@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 
 TMP_DIR="$HOME/.cache/dunst"
 TMP_COVER_PATH="$TMP_DIR/$DUNST_SUMMARY.png"
