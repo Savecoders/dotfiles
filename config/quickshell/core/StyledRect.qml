@@ -9,7 +9,7 @@ Rectangle {
     property bool useDefaultRadius: true
     property int customRadius: 0
 
-    radius: useDefaultRadius ? Config.get("borderRadius", 20) : root.customRadius
+    radius: useDefaultRadius ? ((Config.settings && Config.settings.borderRadius !== undefined) ? Config.settings.borderRadius : 20) : root.customRadius
     color: Transparency.colorFor(variant)
     border.color: {
         switch (variant) {

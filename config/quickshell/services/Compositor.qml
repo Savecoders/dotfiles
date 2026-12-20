@@ -7,7 +7,17 @@ pragma Singleton
 Singleton {
     id: root
 
-    property string detectedCompositor: ""
+    property string detectedCompositor: {
+        const sig = Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") || "";
+        if (sig.length > 0)
+            return "hyprland";
+
+        const desktop = ((Quickshell.env("XDG_CURRENT_DESKTOP") || "") + " " + (Quickshell.env("XDG_SESSION_DESKTOP") || "")).toLowerCase();
+        if (desktop.includes("hyprland"))
+            return "hyprland";
+
+        return "";
+    }
     readonly property var backend: {
         if (detectedCompositor === "hyprland")
             return Hyprland;
@@ -58,7 +68,7 @@ Singleton {
 
     Process {
         command: ["sh", "-c", "echo \"$XDG_CURRENT_DESKTOP $XDG_SESSION_DESKTOP\""]
-        running: true
+        running: root.detectedCompositor === ""
 
         stdout: SplitParser {
             onRead: (data) => {

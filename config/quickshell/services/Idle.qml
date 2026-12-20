@@ -12,17 +12,18 @@ Singleton {
     id: root
 
     // Configuration properties
-    readonly property bool enabled: Config.get("idle.enabled", true)
-    property bool keepAwake: Config.get("idle.keepAwake", false)
-    readonly property bool lockBeforeSuspend: Config.get("idle.lockBeforeSuspend", true)
-    readonly property bool fadeDimEnabled: Config.get("idle.fadeDimEnabled", true)
+    readonly property bool enabled: (Config.settings && Config.settings.idle && Config.settings.idle.enabled !== undefined) ? Config.settings.idle.enabled : true
+    readonly property bool keepAwake: !!(Config.settings && Config.settings.idle && Config.settings.idle.keepAwake)
+    readonly property bool lockBeforeSuspend: (Config.settings && Config.settings.idle && Config.settings.idle.lockBeforeSuspend !== undefined) ? Config.settings.idle.lockBeforeSuspend : true
+    readonly property bool fadeDimEnabled: (Config.settings && Config.settings.idle && Config.settings.idle.fadeDimEnabled !== undefined) ? Config.settings.idle.fadeDimEnabled : true
     // AC vs Battery detection
     readonly property bool isBatteryMode: !Power.charging && Power.status === "Discharging"
     // Timeouts in seconds
-    readonly property int dimTimeout: isBatteryMode ? Config.get("idle.battery.dimTimeout", 120) : Config.get("idle.ac.dimTimeout", 300)
-    readonly property int lockTimeout: isBatteryMode ? Config.get("idle.battery.lockTimeout", 300) : Config.get("idle.ac.lockTimeout", 600)
-    readonly property int dpmsTimeout: isBatteryMode ? Config.get("idle.battery.dpmsTimeout", 360) : Config.get("idle.ac.dpmsTimeout", 900)
-    readonly property int suspendTimeout: isBatteryMode ? Config.get("idle.battery.suspendTimeout", 600) : Config.get("idle.ac.suspendTimeout", 1800)
+    readonly property var _activeTimeouts: (Config.settings && Config.settings.idle) ? (isBatteryMode ? Config.settings.idle.battery : Config.settings.idle.ac) : null
+    readonly property int dimTimeout: (_activeTimeouts && _activeTimeouts.dimTimeout !== undefined) ? _activeTimeouts.dimTimeout : (isBatteryMode ? 120 : 300)
+    readonly property int lockTimeout: (_activeTimeouts && _activeTimeouts.lockTimeout !== undefined) ? _activeTimeouts.lockTimeout : (isBatteryMode ? 300 : 600)
+    readonly property int dpmsTimeout: (_activeTimeouts && _activeTimeouts.dpmsTimeout !== undefined) ? _activeTimeouts.dpmsTimeout : (isBatteryMode ? 360 : 900)
+    readonly property int suspendTimeout: (_activeTimeouts && _activeTimeouts.suspendTimeout !== undefined) ? _activeTimeouts.suspendTimeout : (isBatteryMode ? 600 : 1800)
     // State tracking
     property bool isDimmed: false
     property int savedBrightness: 50
@@ -35,8 +36,7 @@ Singleton {
     }
 
     function setKeepAwake(val) {
-        keepAwake = val;
-        Config.updateKey("idle.keepAwake", val);
+        Config.updateKey("idle.keepAwake", !!val);
     }
 
     function lock() {

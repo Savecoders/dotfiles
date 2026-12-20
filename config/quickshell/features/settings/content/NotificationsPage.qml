@@ -64,10 +64,10 @@ Item {
 
                 GenericToggleOption {
                     message: "Do Not Disturb"
-                    option: Config.get("notifications.doNotDisturb", false)
+                    option: Notifications.popupInhibited
                     toRun: () => {
                         Notifications.toggleDND();
-                        return Config.get("notifications.doNotDisturb", false);
+                        return Notifications.popupInhibited;
                     }
                     withIcon: true
                     iconCode: "do_not_disturb_on"

@@ -12,6 +12,22 @@ import qs.services
 ShellRoot {
     id: shellRoot
 
+    property bool _deferredReady: false
+    property bool _startupServicesApplied: false
+
+    function _applyDeferredStartup() {
+        if (_startupServicesApplied || !_deferredReady || !Config.initialized)
+            return ;
+
+        _startupServicesApplied = true;
+        WifiService;
+        BluetoothService;
+        if (Config.settings.nightmodeOnStartup)
+            Nightmode.turnOn();
+        else
+            Nightmode.turnOff();
+    }
+
     Component.onCompleted: {
         Qt.callLater(() => {
             Notifications.dummyInit();
@@ -20,8 +36,16 @@ ShellRoot {
             Idle;
             HyprlandDecoration;
             DisplayArrangement;
+            Audio;
         });
         deferredInitTimer.start();
+    }
+
+    Connections {
+        target: Config
+        function onInitializedChanged() {
+            shellRoot._applyDeferredStartup();
+        }
     }
 
     FontLoader {
@@ -36,12 +60,8 @@ ShellRoot {
         interval: 2000
         repeat: false
         onTriggered: {
-            WifiService;
-            BluetoothService;
-            if (Config.settings.nightmodeOnStartup)
-                Nightmode.turnOn();
-            else
-                Nightmode.turnOff();
+            shellRoot._deferredReady = true;
+            shellRoot._applyDeferredStartup();
         }
     }
 

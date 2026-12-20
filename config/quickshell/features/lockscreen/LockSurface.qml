@@ -287,7 +287,7 @@ StyledRect {
                 spacing: Styling.spacing.lg
 
                 Text {
-                    text: Config.get("notifications.doNotDisturb", false) ? "notifications_off" : "notifications"
+                    text: Notifications.popupInhibited ? "notifications_off" : "notifications"
                     font.family: Config.get("iconFont", "Material Symbols Rounded")
                     font.pixelSize: Styling.fontSize.headline
                     color: Qt.rgba(1, 1, 1, 0.8)

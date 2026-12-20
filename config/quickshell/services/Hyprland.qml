@@ -117,24 +117,47 @@ Singleton {
     }
 
     function syncGaps() {
-        if (!isHyprland)
+        if (!isHyprland || !Config.initialized)
             return ;
 
-        let inG = Config.get("desktop.gapsIn", 4);
-        let outG = Config.get("desktop.gapsOut", 16);
-        let wsG = Config.get("desktop.workspaceGaps", 0);
+        let desktop = Config.settings ? Config.settings.desktop : null;
+        let inG = (desktop && desktop.gapsIn !== undefined) ? desktop.gapsIn : 4;
+        let outG = (desktop && desktop.gapsOut !== undefined) ? desktop.gapsOut : 16;
+        let wsG = (desktop && desktop.workspaceGaps !== undefined) ? desktop.workspaceGaps : 0;
         let luaStr = `hl.config({ general = { gaps_in = ${inG}, gaps_out = ${outG}, gaps_workspaces = ${wsG} } })`;
         Quickshell.execDetached(["hyprctl", "eval", luaStr]);
     }
 
     onWindowListChanged: _focusedWindowCache = ({
     })
+    onIsHyprlandChanged: {
+        if (isHyprland) {
+            updateAll();
+            refreshKeyboardLayout();
+            syncGaps();
+        }
+    }
     Component.onCompleted: {
         if (isHyprland) {
             updateAll();
             refreshKeyboardLayout();
             syncGaps();
         }
+    }
+
+    Connections {
+        target: Config
+        function onInitializedChanged() {
+            if (Config.initialized && root.isHyprland)
+                root.syncGaps();
+        }
+    }
+
+    Connections {
+        target: (Config.settings && Config.settings.desktop) ? Config.settings.desktop : null
+        function onGapsInChanged() { root.syncGaps(); }
+        function onGapsOutChanged() { root.syncGaps(); }
+        function onWorkspaceGapsChanged() { root.syncGaps(); }
     }
 
     Process {
@@ -330,7 +353,9 @@ Singleton {
             if (!isHyprland || event.name.endsWith("v2"))
                 return ;
 
-            if (event.name.includes("activelayout")) {
+            if (event.name === "configreloaded") {
+                Qt.callLater(root.syncGaps);
+            } else if (event.name.includes("activelayout")) {
                 refreshKeyboardLayout();
                 getMonitors.running = true;
                 getActiveWorkspace.running = true;

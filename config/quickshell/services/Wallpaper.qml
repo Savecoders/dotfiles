@@ -88,7 +88,10 @@ Singleton {
     }
 
     function refreshSourceColors() {
-        let clean = cleanWallpaperPath(Config.get("currentWallpaper", ""));
+        if (!Config.initialized)
+            return ;
+
+        let clean = cleanWallpaperPath(Config.settings ? Config.settings.currentWallpaper : "");
         if (!clean || clean === "")
             return ;
 
@@ -100,7 +103,16 @@ Singleton {
 
     Component.onCompleted: {
         reloadWallpapers();
-        refreshSourceColors();
+        if (Config.initialized)
+            refreshSourceColors();
+    }
+
+    Connections {
+        target: Config
+        function onInitializedChanged() {
+            if (Config.initialized)
+                root.refreshSourceColors();
+        }
     }
 
     Connections {
@@ -135,9 +147,11 @@ Singleton {
                     }
                 }
                 root.sourceColors = colors;
-                let savedIndex = Config.get("colours.sourceColorIndex", 0);
-                if (savedIndex >= colors.length && savedIndex > 0)
-                    Config.updateKey("colours.sourceColorIndex", 0);
+                if (Config.initialized && code === 0 && colors.length > 0) {
+                    let savedIndex = (Config.settings && Config.settings.colours && Config.settings.colours.sourceColorIndex !== undefined) ? Config.settings.colours.sourceColorIndex : 0;
+                    if (savedIndex >= colors.length && savedIndex > 0)
+                        Config.updateKey("colours.sourceColorIndex", 0);
+                }
 
             });
         }
