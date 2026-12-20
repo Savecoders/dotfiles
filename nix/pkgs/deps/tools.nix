@@ -5,6 +5,10 @@ with pkgs; [
   matugen
   brightnessctl
   playerctl
+  pulseaudio
+  pipewire
+  wireplumber
+  ffmpeg
   grim
   slurp
   swappy
@@ -24,6 +28,15 @@ with pkgs; [
   jq
   unzip
   curl
+  nodejs
+  util-linux
+  zenity
+  networkmanagerapplet
+  networkmanager
+  bluez
+  power-profiles-daemon
+  wlogout
+  shfmt
   gsettings-desktop-schemas
   glib.bin
   adw-gtk3

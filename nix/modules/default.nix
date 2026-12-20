@@ -1,8 +1,8 @@
 # NixOS module entrypoint
-{ ... }:
+inputs: { ... }:
 
 {
   imports = [
-    ./nixos.nix
+    (import ./nixos.nix inputs)
   ];
 }
