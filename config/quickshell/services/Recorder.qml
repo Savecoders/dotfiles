@@ -59,6 +59,18 @@ Singleton {
         Quickshell.execDetached(["thunar", root.getNormalizedDir()]);
     }
 
+    function resolveScreen() {
+        let configured = (Config.settings && Config.settings.recorder && Config.settings.recorder.screen) ? String(Config.settings.recorder.screen).trim() : "";
+        let screens = Quickshell.screens || [];
+        if (configured.length > 0) {
+            if (screens.length === 0 || screens.some(s => s && s.name === configured))
+                return configured;
+        }
+        if (screens.length > 0 && screens[0] && screens[0].name)
+            return screens[0].name;
+        return configured;
+    }
+
     function startRecording() {
         resetTime();
         let dir = root.getNormalizedDir();
@@ -70,7 +82,7 @@ Singleton {
         let dateStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}-${pad(now.getHours())}-${pad(now.getMinutes())}-${pad(now.getSeconds())}`;
         root.outputFile = `capture_${dateStr}.mp4`;
         root.fullOutputFile = `${dir}/${root.outputFile}`;
-        let screenName = Config.get("recorder.screen", "eDP-1");
+        let screenName = root.resolveScreen();
         let encoderName = Config.get("recorder.encoder", "libx264");
         let fpsVal = root.fps || 60;
         let recSys = root.recordSystemAudio ? "1" : "0";
@@ -105,7 +117,12 @@ elif [ "$recMic" = "1" ]; then
     AUDIO_ARG=("--audio=\${MIC_SRC}")
 fi
 
-wf-recorder -o "$screenName" -c "$encoderName" -r "$fps" "\${AUDIO_ARG[@]}" -f "$outputFile"
+OUTPUT_ARG=()
+if [ -n "$screenName" ]; then
+    OUTPUT_ARG=("-o" "$screenName")
+fi
+
+wf-recorder "\${OUTPUT_ARG[@]}" -c "$encoderName" -r "$fps" "\${AUDIO_ARG[@]}" -f "$outputFile"
 `;
         recorderProc.command = ["bash", "-c", bashScript];
         recorderProc.running = false;
@@ -154,7 +171,7 @@ wf-recorder -o "$screenName" -c "$encoderName" -r "$fps" "\${AUDIO_ARG[@]}" -f "
     }
     onRecorderExitCodeChanged: {
         if (recorderExitCode !== 0 && recorderExitCode !== 130 && recorderExitCode !== 2) {
-            let scr = Config.get("recorder.screen", "eDP-1");
+            let scr = root.resolveScreen() || "default";
             Quickshell.execDetached(["notify-send", "Failed to start recording", `Check output folder or screen: ${scr}`]);
             recorderExitCode = 0;
         }

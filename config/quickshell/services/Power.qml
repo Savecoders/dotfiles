@@ -7,9 +7,11 @@ pragma Singleton
 Singleton {
     id: root
 
+    property bool hasBattery: false
+    property string batteryDir: ""
     property int percent: 100
-    property bool charging: false
-    property string status: "Full"
+    property bool charging: true
+    property string status: "AC"
     property real powerDrawWatts: 0
     property real capacityWh: 0
     property int healthPercent: 100
@@ -85,6 +87,9 @@ Singleton {
     }
 
     function updateHealth() {
+        if (!root.hasBattery)
+            return ;
+
         const full = parseInt(String(batEnergyFull.text()).trim(), 10);
         const design = parseInt(String(batEnergyDesign.text()).trim(), 10);
         if (!isNaN(full) && full > 0) {
@@ -96,12 +101,15 @@ Singleton {
     }
 
     function refreshPowerDraw() {
-        if (!powerNowProc.running)
+        if (root.hasBattery && !powerNowProc.running)
             powerNowProc.running = true;
 
     }
 
     function refreshBattery() {
+        if (!root.hasBattery || root.batteryDir === "")
+            return ;
+
         batCapacity.reload();
         const capText = String(batCapacity.text()).trim();
         const val = parseInt(capText, 10);
@@ -112,23 +120,48 @@ Singleton {
         const st = String(batStatus.text()).trim();
         if (st.length > 0) {
             root.status = st;
-            root.charging = (st === "Charging" || st === "Full");
+            root.charging = (st === "Charging" || st === "Full" || st === "Not charging");
         }
     }
 
     Component.onCompleted: {
-        refreshBattery();
-        batEnergyFull.reload();
-        batEnergyDesign.reload();
-        updateHealth();
+        detectBatteryProc.running = true;
         refreshProfile();
+    }
+
+    Process {
+        id: detectBatteryProc
+
+        running: false
+        command: ["sh", "-c", 'for d in /sys/class/power_supply/*; do [ -d "$d" ] || continue; if [ -f "$d/type" ] && [ "$(cat "$d/type" 2>/dev/null)" = "Battery" ] && [ -f "$d/capacity" ]; then echo "$d"; exit 0; fi; done']
+
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const found = String(this.text || "").trim();
+                Qt.callLater(() => {
+                    if (found.length > 0) {
+                        root.batteryDir = found;
+                        root.hasBattery = true;
+                        root.refreshBattery();
+                        batEnergyFull.reload();
+                        batEnergyDesign.reload();
+                        root.updateHealth();
+                    } else {
+                        root.batteryDir = "";
+                        root.hasBattery = false;
+                        root.status = "AC";
+                        root.charging = true;
+                    }
+                });
+            }
+        }
     }
 
     Timer {
         id: pollTimer
 
         interval: 10000
-        running: true
+        running: root.hasBattery
         repeat: true
         onTriggered: root.refreshBattery()
     }
@@ -136,7 +169,12 @@ Singleton {
     FileView {
         id: batCapacity
 
-        path: "/sys/class/power_supply/BAT0/capacity"
+        path: root.hasBattery ? (root.batteryDir + "/capacity") : ""
+        onLoaded: {
+            const val = parseInt(String(batCapacity.text()).trim(), 10);
+            if (!isNaN(val))
+                root.percent = val;
+        }
         onLoadFailed: () => {
         }
     }
@@ -144,7 +182,14 @@ Singleton {
     FileView {
         id: batStatus
 
-        path: "/sys/class/power_supply/BAT0/status"
+        path: root.hasBattery ? (root.batteryDir + "/status") : ""
+        onLoaded: {
+            const st = String(batStatus.text()).trim();
+            if (st.length > 0) {
+                root.status = st;
+                root.charging = (st === "Charging" || st === "Full" || st === "Not charging");
+            }
+        }
         onLoadFailed: () => {
         }
     }
@@ -153,7 +198,7 @@ Singleton {
         id: powerNowProc
 
         running: false
-        command: ["sh", "-c", "cat /sys/class/power_supply/BAT0/power_now 2>/dev/null || (c=$(cat /sys/class/power_supply/BAT0/current_now 2>/dev/null) && v=$(cat /sys/class/power_supply/BAT0/voltage_now 2>/dev/null) && [ -n \"$c\" ] && [ -n \"$v\" ] && awk -v c=\"$c\" -v v=\"$v\" 'BEGIN { print (c*v)/1000000000000 }') || echo 0"]
+        command: ["sh", "-c", 'd="$1"; [ -n "$d" ] || { echo 0; exit 0; }; cat "$d/power_now" 2>/dev/null || (c=$(cat "$d/current_now" 2>/dev/null) && v=$(cat "$d/voltage_now" 2>/dev/null) && [ -n "$c" ] && [ -n "$v" ] && awk -v c="$c" -v v="$v" "BEGIN { print (c*v)/1000000000000 }") || echo 0', "power-now", root.batteryDir]
 
         stdout: SplitParser {
             onRead: (data) => {
@@ -174,7 +219,8 @@ Singleton {
     FileView {
         id: batEnergyFull
 
-        path: "/sys/class/power_supply/BAT0/energy_full"
+        path: root.hasBattery ? (root.batteryDir + "/energy_full") : ""
+        onLoaded: root.updateHealth()
         onLoadFailed: () => {
         }
     }
@@ -182,7 +228,8 @@ Singleton {
     FileView {
         id: batEnergyDesign
 
-        path: "/sys/class/power_supply/BAT0/energy_full_design"
+        path: root.hasBattery ? (root.batteryDir + "/energy_full_design") : ""
+        onLoaded: root.updateHealth()
         onLoadFailed: () => {
         }
     }
@@ -191,7 +238,7 @@ Singleton {
         id: profileGetProc
 
         running: false
-        command: ["powerprofilesctl", "get"]
+        command: ["sh", "-c", "command -v powerprofilesctl >/dev/null 2>&1 && powerprofilesctl get || true"]
 
         stdout: SplitParser {
             onRead: (data) => {

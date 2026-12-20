@@ -25,14 +25,15 @@ Scope {
 
     onCurrentTextChanged: showFailure = false
 
+    readonly property string _systemPamService: Quickshell.env("QUICKSHELL_PAM_SERVICE") || ""
+
     PamContext {
         id: pam
 
-        // Its best to have a custom pam config for quickshell, as the system one
-        // might not be what your interface expects, and break in some way.
-        // This particular example only supports passwords.
-        configDirectory: "pam"
-        config: "password.conf"
+        // On NixOS, QUICKSHELL_PAM_SERVICE points to /etc/pam.d/<service> managed by security.pam.services.
+        // On Arch/standard installs, fall back to the bundled pam/password.conf.
+        configDirectory: root._systemPamService.length > 0 ? "" : "pam"
+        config: root._systemPamService.length > 0 ? root._systemPamService : "password.conf"
         onPamMessage: {
             if (this.responseRequired)
                 this.respond(root.currentText);
