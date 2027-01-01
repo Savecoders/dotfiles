@@ -53,6 +53,10 @@ hl.config({
 		new_status = "master",
 	},
 
+	render = {
+		direct_scanout = 2,
+	},
+
 	misc = {
 		force_default_wallpaper = -1,
 		disable_hyprland_logo = false,
