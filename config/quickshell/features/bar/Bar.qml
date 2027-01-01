@@ -86,6 +86,7 @@ Scope {
                     "battery": batteryComp,
                     "weather": weatherComp,
                     "media": mediaComp,
+                    "keyboard": keyboardComp,
                     "time": timeComp
                 })
 
@@ -240,6 +241,16 @@ Scope {
                 }
 
                 Component {
+                    id: keyboardComp
+
+                    KeyboardWidget {
+                        Layout.alignment: barWindow.isVertical ? Qt.AlignHCenter : Qt.AlignVCenter
+                        isVertical: barWindow.isVertical
+                    }
+
+                }
+
+                Component {
                     id: timeComp
 
                     TimeWidget {
@@ -254,8 +265,8 @@ Scope {
 
                     columnSpacing: 10
                     rowSpacing: 10
-                    columns: barWindow.isVertical ? 1 : 12
-                    rows: barWindow.isVertical ? 12 : 1
+                    columns: barWindow.isVertical ? 1 : Math.max(12, rightWidgetsRepeater.count + 1)
+                    rows: barWindow.isVertical ? Math.max(12, rightWidgetsRepeater.count + 1) : 1
                     anchors.bottom: barWindow.isVertical ? parent.bottom : undefined
                     anchors.bottomMargin: barWindow.isVertical ? 12 : 0
                     anchors.right: barWindow.isVertical ? undefined : parent.right

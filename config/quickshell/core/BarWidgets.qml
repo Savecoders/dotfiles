@@ -74,6 +74,13 @@ QtObject {
         "previewText": "Play",
         "previewWidth": 76
     }, {
+        "widgetId": "keyboard",
+        "displayName": "Keyboard Layout",
+        "iconCode": "keyboard",
+        "previewIcon": "keyboard",
+        "previewText": "EN",
+        "previewWidth": 58
+    }, {
         "widgetId": "time",
         "displayName": "Clock & Calendar",
         "iconCode": "schedule",
