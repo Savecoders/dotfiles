@@ -35,6 +35,7 @@ ShellRoot {
             Ipc;
             Idle;
             HyprlandDecoration;
+            Keyboard;
             DisplayArrangement;
             Audio;
         });

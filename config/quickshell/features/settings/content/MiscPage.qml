@@ -3,6 +3,7 @@ import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Effects
 import QtQuick.Layouts
+import QtQuick.Templates as T
 import Quickshell
 import Quickshell.Io
 import Quickshell.Widgets
@@ -30,6 +31,67 @@ Item {
     }
     property var availableEncoders: []
     property var _tempEncoders: []
+    property string kbSearchQuery: ""
+
+    readonly property var filteredAvailableLayouts: {
+        const all = Array.isArray(Keyboard.availableLayouts) ? Keyboard.availableLayouts : [];
+        const active = Array.isArray(Keyboard.configuredLayouts) ? Keyboard.configuredLayouts : [];
+        const q = String(root.kbSearchQuery || "").trim().toLowerCase();
+        const result = [];
+        for (let i = 0; i < all.length; i++) {
+            const item = all[i];
+            if (!item || !item.code)
+                continue;
+            if (active.indexOf(item.code) !== -1)
+                continue;
+            const codeLower = String(item.code).toLowerCase();
+            const nameLower = String(item.name || "").toLowerCase();
+            const isoLower = Keyboard.displayCodeFor(item.code).toLowerCase();
+            if (q.length === 0 || nameLower.indexOf(q) !== -1 || codeLower.indexOf(q) !== -1 || isoLower.indexOf(q) !== -1) {
+                result.push({
+                    code: item.code,
+                    name: item.name || item.code,
+                    label: (item.name || item.code) + " (" + item.code + ")"
+                });
+            }
+        }
+        return result;
+    }
+    readonly property var filteredLayoutLabels: {
+        const labels = [];
+        for (let i = 0; i < root.filteredAvailableLayouts.length; i++)
+            labels.push(root.filteredAvailableLayouts[i].label);
+        return labels;
+    }
+    readonly property var activeLayoutVariants: {
+        const _loaded = Keyboard.catalogLoaded;
+        const _map = Keyboard.variantsByLayout;
+        return Keyboard.variantsForLayout(Keyboard.activeLayout);
+    }
+    readonly property var activeVariantLabels: {
+        const labels = [];
+        for (let i = 0; i < root.activeLayoutVariants.length; i++)
+            labels.push(root.activeLayoutVariants[i].name);
+        return labels;
+    }
+    readonly property var modelLabels: {
+        const labels = [];
+        for (let i = 0; i < Keyboard.modelPresets.length; i++)
+            labels.push(Keyboard.modelPresets[i].name);
+        return labels;
+    }
+    readonly property var switchOptionLabels: {
+        const labels = [];
+        for (let i = 0; i < Keyboard.switchOptionPresets.length; i++)
+            labels.push(Keyboard.switchOptionPresets[i].name);
+        return labels;
+    }
+    readonly property var widgetStyleLabels: {
+        const labels = [];
+        for (let i = 0; i < Keyboard.widgetStylePresets.length; i++)
+            labels.push(Keyboard.widgetStylePresets[i].name);
+        return labels;
+    }
 
     Item {
         id: pageWrapper
@@ -143,6 +205,465 @@ Item {
                     }
                     withIcon: true
                     iconCode: "code"
+                }
+
+                GenericTitle {
+                    Layout.alignment: Qt.AlignLeft | Qt.AlignTop
+                    Layout.preferredHeight: 25
+                    Layout.topMargin: 25
+                    text: "Keyboard"
+                    iconCode: "keyboard"
+                }
+
+                GenericSeperator {
+                    Layout.alignment: Qt.AlignHCenter | Qt.AlignVCenter
+                    Layout.topMargin: 5
+                    Layout.bottomMargin: 5
+                    Layout.preferredWidth: pageWrapper.width
+                    Layout.preferredHeight: 3
+                }
+
+                ColumnLayout {
+                    id: activeLayoutsSection
+
+                    Layout.alignment: Qt.AlignLeft | Qt.AlignTop
+                    Layout.preferredWidth: pageWrapper.width
+                    spacing: Styling.spacing.md
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: Styling.spacing.xxl
+
+                        Text {
+                            Layout.alignment: Qt.AlignLeft | Qt.AlignVCenter
+                            text: "translate"
+                            font.family: Config.settings.iconFont
+                            font.pixelSize: Styling.fontSize.headline
+                            color: Qt.alpha(Colours.palette.on_surface, 0.75)
+                        }
+
+                        Text {
+                            Layout.alignment: Qt.AlignLeft | Qt.AlignVCenter
+                            Layout.fillWidth: true
+                            text: "Active Languages"
+                            font.family: Config.settings.font
+                            font.pixelSize: Styling.fontSize.md
+                            color: Qt.alpha(Colours.palette.on_surface, 0.9)
+                        }
+
+                        Text {
+                            Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                            text: Keyboard.configuredLayouts.length > 1 ? "Click chip to activate" : "Add more languages below"
+                            font.family: Config.settings.font
+                            font.pixelSize: Styling.fontSize.sm
+                            color: Qt.alpha(Colours.palette.on_surface, 0.55)
+                        }
+                    }
+
+                    Flow {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 32
+                        spacing: Styling.spacing.md
+
+                        Repeater {
+                            model: Keyboard.configuredLayouts
+
+                            StyledRect {
+                                id: layoutChip
+
+                                readonly property bool isActive: index === Keyboard.activeIndex
+                                readonly property string variantText: (Keyboard.configuredVariants && Keyboard.configuredVariants[index]) ? Keyboard.configuredVariants[index] : ""
+                                readonly property bool canRemove: Keyboard.configuredLayouts.length > 1
+
+                                variant: isActive ? "focus" : "internalbg"
+                                useDefaultRadius: false
+                                radius: Math.max(6, (Config.settings ? Config.settings.borderRadius : 20) - 10)
+                                implicitWidth: chipRow.implicitWidth + 20
+                                implicitHeight: 34
+                                width: implicitWidth
+                                height: implicitHeight
+                                color: isActive
+                                    ? Colours.palette.primary_container
+                                    : (chipArea.containsMouse ? Colours.palette.surface_container_highest : Transparency.colorFor("internalbg"))
+                                border.width: 1
+                                border.color: isActive ? Colours.palette.primary : Qt.alpha(Colours.palette.outline, 0.45)
+
+                                MouseArea {
+                                    id: chipArea
+
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: Keyboard.setLayoutIndex(index)
+                                }
+
+                                RowLayout {
+                                    id: chipRow
+
+                                    anchors.centerIn: parent
+                                    spacing: Styling.spacing.md
+
+                                    Text {
+                                        text: Keyboard.displayCodeFor(modelData)
+                                        font.family: Config.settings.font
+                                        font.pixelSize: Styling.fontSize.sm
+                                        font.weight: Font.Bold
+                                        color: layoutChip.isActive ? Colours.palette.on_primary_container : Colours.palette.primary
+                                        Layout.alignment: Qt.AlignVCenter
+                                    }
+
+                                    Text {
+                                        text: {
+                                            const name = Keyboard.layoutNameFor(modelData);
+                                            const detail = layoutChip.variantText ? (modelData + ":" + layoutChip.variantText) : modelData;
+                                            return name + " (" + detail + ")";
+                                        }
+                                        font.family: Config.settings.font
+                                        font.pixelSize: Styling.fontSize.body
+                                        color: layoutChip.isActive ? Colours.palette.on_primary_container : Colours.palette.on_surface
+                                        Layout.alignment: Qt.AlignVCenter
+                                    }
+
+                                    Item {
+                                        visible: layoutChip.canRemove
+                                        implicitWidth: 18
+                                        implicitHeight: 18
+                                        Layout.alignment: Qt.AlignVCenter
+
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: "close"
+                                            font.family: Config.settings.iconFont
+                                            font.pixelSize: Styling.fontSize.md
+                                            color: removeArea.containsMouse
+                                                ? Colours.palette.error
+                                                : (layoutChip.isActive ? Colours.palette.on_primary_container : Qt.alpha(Colours.palette.on_surface, 0.7))
+                                        }
+
+                                        MouseArea {
+                                            id: removeArea
+
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: (mouse) => {
+                                                mouse.accepted = true;
+                                                Keyboard.removeLayoutAt(index);
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Behavior on color {
+                                    PropertyAnimation {
+                                        duration: Config.settings ? Config.settings.animationSpeed : 150
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                RowLayout {
+                    id: addLanguageRow
+
+                    spacing: Styling.spacing.xxl
+                    Layout.alignment: Qt.AlignLeft | Qt.AlignTop
+                    Layout.preferredWidth: pageWrapper.width
+                    Layout.preferredHeight: 50
+
+                    Text {
+                        Layout.alignment: Qt.AlignLeft | Qt.AlignVCenter
+                        text: "add_circle"
+                        font.family: Config.settings.iconFont
+                        font.pixelSize: Styling.fontSize.headline
+                        color: Qt.alpha(Colours.palette.on_surface, 0.75)
+                    }
+
+                    Text {
+                        Layout.alignment: Qt.AlignLeft | Qt.AlignVCenter
+                        Layout.fillWidth: true
+                        text: "Add Language"
+                        font.family: Config.settings.font
+                        font.pixelSize: Styling.fontSize.md
+                        color: Qt.alpha(Colours.palette.on_surface, 0.9)
+                    }
+
+                    RowLayout {
+                        Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                        spacing: Styling.spacing.md
+
+                        TextField {
+                            id: kbSearchInput
+
+                            Layout.preferredWidth: 110
+                            Layout.preferredHeight: 32
+                            placeholderText: "Filter..."
+                            color: Colours.palette.on_surface
+                            placeholderTextColor: Qt.alpha(Colours.palette.on_surface, 0.45)
+                            font.family: Config.settings.font
+                            font.pixelSize: Styling.fontSize.body
+                            onTextChanged: root.kbSearchQuery = text
+                            onAccepted: {
+                                if (root.filteredAvailableLayouts.length > 0 && kbLanguageCombo.currentIndex >= 0) {
+                                    const entry = root.filteredAvailableLayouts[kbLanguageCombo.currentIndex];
+                                    if (entry && entry.code) {
+                                        Keyboard.addLayout(entry.code);
+                                        kbSearchInput.text = "";
+                                    }
+                                }
+                            }
+
+                            background: StyledRect {
+                                variant: "internalbg"
+                                useDefaultRadius: false
+                                radius: Math.max(6, (Config.settings ? Config.settings.borderRadius : 20) - 10)
+                                border.color: kbSearchInput.activeFocus ? Colours.palette.primary : Qt.alpha(Colours.palette.outline, 0.5)
+                                border.width: 1
+                            }
+                        }
+
+                        T.ComboBox {
+                            id: kbLanguageCombo
+
+                            Layout.preferredWidth: 190
+                            Layout.preferredHeight: 32
+                            model: root.filteredLayoutLabels
+                            enabled: root.filteredAvailableLayouts.length > 0
+                            currentIndex: root.filteredAvailableLayouts.length > 0 ? 0 : -1
+
+                            Connections {
+                                target: root
+                                function onFilteredAvailableLayoutsChanged() {
+                                    kbLanguageCombo.currentIndex = root.filteredAvailableLayouts.length > 0 ? 0 : -1;
+                                }
+                            }
+
+                            indicator: Item {
+                                x: kbLanguageCombo.width - width - 10
+                                anchors.verticalCenter: kbLanguageCombo.verticalCenter
+                                width: 16
+                                height: 16
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "expand_more"
+                                    font.family: Config.settings.iconFont
+                                    font.pixelSize: Styling.fontSize.title
+                                    color: Colours.palette.on_surface
+                                }
+                            }
+
+                            delegate: ItemDelegate {
+                                id: kbLangDelegate
+
+                                width: kbLanguageCombo.width - 8
+                                implicitHeight: 34
+                                anchors.horizontalCenter: parent ? parent.horizontalCenter : undefined
+
+                                contentItem: Text {
+                                    leftPadding: 14
+                                    rightPadding: 14
+                                    text: modelData
+                                    color: kbLangDelegate.hovered ? Colours.palette.on_primary : Colours.palette.on_surface
+                                    font.family: Config.settings.font
+                                    font.pixelSize: Styling.fontSize.body
+                                    font.weight: kbLangDelegate.hovered ? Font.Bold : Font.Normal
+                                    elide: Text.ElideRight
+                                    verticalAlignment: Text.AlignVCenter
+                                }
+
+                                background: StyledRect {
+                                    variant: "internalbg"
+                                    useDefaultRadius: false
+                                    border.width: 0
+                                    radius: Styling.radius.sm
+                                    color: kbLangDelegate.hovered ? Colours.palette.primary : "transparent"
+                                }
+                            }
+
+                            contentItem: Text {
+                                leftPadding: 12
+                                rightPadding: 28
+                                text: root.filteredAvailableLayouts.length > 0 ? kbLanguageCombo.displayText : "No matches"
+                                font.family: Config.settings.font
+                                font.pixelSize: Styling.fontSize.body
+                                color: root.filteredAvailableLayouts.length > 0 ? Colours.palette.on_surface : Qt.alpha(Colours.palette.on_surface, 0.5)
+                                verticalAlignment: Text.AlignVCenter
+                                elide: Text.ElideRight
+                            }
+
+                            background: StyledRect {
+                                variant: kbLanguageCombo.focus ? "focus" : "internalbg"
+                                useDefaultRadius: false
+                                implicitWidth: 120
+                                implicitHeight: 32
+                                border.color: kbLanguageCombo.focus ? Colours.palette.primary : Qt.alpha(Colours.palette.outline, 0.5)
+                                border.width: 1
+                                radius: Math.max(6, (Config.settings ? Config.settings.borderRadius : 20) - 10)
+                            }
+
+                            popup: Popup {
+                                y: kbLanguageCombo.height + 4
+                                width: kbLanguageCombo.width
+                                implicitHeight: Math.min(240, contentItem.implicitHeight + 12)
+                                padding: 4
+
+                                contentItem: ListView {
+                                    clip: true
+                                    spacing: Styling.spacing.xs
+                                    implicitHeight: contentHeight
+                                    model: kbLanguageCombo.popup.visible ? kbLanguageCombo.delegateModel : null
+                                    currentIndex: kbLanguageCombo.highlightedIndex
+
+                                    ScrollIndicator.vertical: ScrollIndicator {
+                                    }
+                                }
+
+                                background: StyledRect {
+                                    variant: "popup"
+                                    useDefaultRadius: false
+                                    border.color: Qt.alpha(Colours.palette.outline, 0.4)
+                                    border.width: 1
+                                    radius: Math.max(8, (Config.settings ? Config.settings.borderRadius : 20) - 8)
+                                }
+                            }
+                        }
+
+                        StyledRect {
+                            id: kbAddBtn
+
+                            property bool hovered: false
+                            readonly property bool canAdd: root.filteredAvailableLayouts.length > 0 && kbLanguageCombo.currentIndex >= 0
+
+                            variant: "internalbg"
+                            useDefaultRadius: false
+                            Layout.preferredWidth: kbAddBtnText.implicitWidth + 24
+                            Layout.preferredHeight: 32
+                            radius: Math.max(6, (Config.settings ? Config.settings.borderRadius : 20) - 10)
+                            opacity: canAdd ? 1.0 : 0.45
+                            color: canAdd
+                                ? (hovered ? Colours.palette.primary : Colours.palette.primary_container)
+                                : Transparency.colorFor("internalbg")
+                            border.color: canAdd ? Colours.palette.primary : Qt.alpha(Colours.palette.outline, 0.4)
+                            border.width: 1
+
+                            Text {
+                                id: kbAddBtnText
+
+                                anchors.centerIn: parent
+                                text: "Add"
+                                font.family: Config.settings.font
+                                font.pixelSize: Styling.fontSize.body
+                                font.weight: Font.DemiBold
+                                color: kbAddBtn.canAdd
+                                    ? (kbAddBtn.hovered ? Colours.palette.on_primary : Colours.palette.on_primary_container)
+                                    : Qt.alpha(Colours.palette.on_surface, 0.6)
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                enabled: kbAddBtn.canAdd
+                                hoverEnabled: true
+                                cursorShape: kbAddBtn.canAdd ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                onEntered: kbAddBtn.hovered = true
+                                onExited: kbAddBtn.hovered = false
+                                onClicked: {
+                                    const entry = root.filteredAvailableLayouts[kbLanguageCombo.currentIndex];
+                                    if (entry && entry.code) {
+                                        Keyboard.addLayout(entry.code);
+                                        kbSearchInput.text = "";
+                                    }
+                                }
+                            }
+
+                            Behavior on color {
+                                PropertyAnimation {
+                                    duration: 150
+                                }
+                            }
+                        }
+                    }
+                }
+
+                GenericSelectOption {
+                    message: "Layout Variant (" + (Keyboard.activeCode || "?") + ")"
+                    options: root.activeVariantLabels
+                    currentIndex: {
+                        const cur = Keyboard.activeVariant || "";
+                        for (let i = 0; i < root.activeLayoutVariants.length; i++) {
+                            if (root.activeLayoutVariants[i].code === cur)
+                                return i;
+                        }
+                        return 0;
+                    }
+                    toRun: (index) => {
+                        const entry = root.activeLayoutVariants[index];
+                        if (entry !== undefined)
+                            Keyboard.setVariantForIndex(Keyboard.activeIndex, entry.code);
+                    }
+                    withIcon: true
+                    iconCode: "tune"
+                }
+
+                GenericSelectOption {
+                    message: "Keyboard Model"
+                    options: root.modelLabels
+                    currentIndex: {
+                        const cur = Keyboard.configuredModel || "";
+                        for (let i = 0; i < Keyboard.modelPresets.length; i++) {
+                            if (Keyboard.modelPresets[i].code === cur)
+                                return i;
+                        }
+                        return 0;
+                    }
+                    toRun: (index) => {
+                        const entry = Keyboard.modelPresets[index];
+                        if (entry !== undefined)
+                            Keyboard.setModel(entry.code);
+                    }
+                    withIcon: true
+                    iconCode: "keyboard"
+                }
+
+                GenericSelectOption {
+                    message: "Switch Shortcut"
+                    options: root.switchOptionLabels
+                    currentIndex: {
+                        const cur = Keyboard.configuredSwitchOption || "";
+                        for (let i = 0; i < Keyboard.switchOptionPresets.length; i++) {
+                            if (Keyboard.switchOptionPresets[i].code === cur)
+                                return i;
+                        }
+                        return 0;
+                    }
+                    toRun: (index) => {
+                        const entry = Keyboard.switchOptionPresets[index];
+                        if (entry !== undefined)
+                            Keyboard.setSwitchOption(entry.code);
+                    }
+                    withIcon: true
+                    iconCode: "swap_horiz"
+                }
+
+                GenericSelectOption {
+                    message: "Bar Widget Style"
+                    options: root.widgetStyleLabels
+                    currentIndex: {
+                        const cur = Keyboard.widgetStyle || "icon";
+                        for (let i = 0; i < Keyboard.widgetStylePresets.length; i++) {
+                            if (Keyboard.widgetStylePresets[i].code === cur)
+                                return i;
+                        }
+                        return 0;
+                    }
+                    toRun: (index) => {
+                        const entry = Keyboard.widgetStylePresets[index];
+                        if (entry !== undefined)
+                            Keyboard.setWidgetStyle(entry.code);
+                    }
+                    withIcon: true
+                    iconCode: "style"
                 }
 
                 GenericTitle {
