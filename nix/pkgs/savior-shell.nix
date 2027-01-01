@@ -7,6 +7,7 @@
 }:
 
 let
+  xkbConfig = pkgs.xkeyboard_config or pkgs.xkeyboard-config or pkgs.xorg.xkeyboardconfig;
   qtQmlPath = pkgs.lib.concatStringsSep ":" [
     "${quickshellPkg}/lib/qt-6/qml"
     "${pkgs.qt6.qtdeclarative}/lib/qt-6/qml"
@@ -24,6 +25,9 @@ let
 
     # Prepend font dir to XDG_DATA_DIRS instead of clobbering FONTCONFIG_PATH
     export XDG_DATA_DIRS="${savior-fonts}/share:''${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+
+    # Expose XKB layout/variant catalog for Quickshell Keyboard settings on NixOS
+    export XKB_CONFIG_ROOT="''${XKB_CONFIG_ROOT:-${xkbConfig}/share/X11/xkb}"
 
     # Use system PAM service on NixOS when configured by services.saviorDesktop
     if [ -z "''${QUICKSHELL_PAM_SERVICE:-}" ] && [ -r /etc/pam.d/quickshell ]; then
