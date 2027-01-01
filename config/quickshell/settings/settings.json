@@ -13,6 +13,7 @@
         "rightWidgets": [
             "systray",
             "weather",
+            "keyboard",
             "notifications",
             "quickactions",
             "recording",
@@ -130,6 +131,13 @@
             "enabled": true,
             "size": 4
         }
+    },
+    "keyboard": {
+        "layouts": [],
+        "variants": [],
+        "model": "",
+        "switchOption": "",
+        "widgetStyle": "icon"
     },
     "usePfpInsteadOfLogo": false,
     "wallpaperToSet": "",

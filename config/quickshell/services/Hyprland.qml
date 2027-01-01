@@ -198,7 +198,19 @@ Singleton {
                     const keyboard = devices.keyboards.find((k) => {
                         return k.main;
                     }) || devices.keyboards[0];
-                    let layout = (keyboard && keyboard.active_keymap) ? keyboard.active_keymap.toUpperCase().slice(0, 2) : "?";
+                    let layout = "?";
+                    if (keyboard) {
+                        const codes = (keyboard.layout || "").split(",").map((s) => {
+                            return s.trim();
+                        }).filter((s) => {
+                            return s.length > 0;
+                        });
+                        const idx = keyboard.active_layout_index || 0;
+                        if (codes[idx])
+                            layout = codes[idx].toUpperCase();
+                        else if (keyboard.active_keymap)
+                            layout = keyboard.active_keymap.toUpperCase().slice(0, 2);
+                    }
                     Qt.callLater(() => {
                         root.keyboardLayout = layout;
                     });
@@ -355,6 +367,7 @@ Singleton {
 
             if (event.name === "configreloaded") {
                 Qt.callLater(root.syncGaps);
+                Qt.callLater(root.refreshKeyboardLayout);
             } else if (event.name.includes("activelayout")) {
                 refreshKeyboardLayout();
                 getMonitors.running = true;

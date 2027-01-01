@@ -181,6 +181,7 @@ Singleton {
             property JsonObject shell
             property JsonObject theme
             property JsonObject hyprland
+            property JsonObject keyboard
 
             onWeatherLocationChanged: {
                 Weather.reload();
@@ -195,7 +196,7 @@ Singleton {
                 property string position: "left"
                 property int margin: 10
                 property var leftWidgets: ["icon", "workspaces"]
-                property var rightWidgets: ["systray", "cpu", "ram", "temp", "battery", "notifications", "quickactions", "recording", "time"]
+                property var rightWidgets: ["systray", "cpu", "ram", "temp", "battery", "keyboard", "notifications", "quickactions", "recording", "time"]
             }
 
             desktop: JsonObject {
@@ -340,6 +341,14 @@ Singleton {
                     property int size: 4
                 }
 
+            }
+
+            keyboard: JsonObject {
+                property var layouts: []
+                property var variants: []
+                property string model: ""
+                property string switchOption: ""
+                property string widgetStyle: "icon"
             }
 
         }
